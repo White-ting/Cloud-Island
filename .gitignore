@@ -4,3 +4,7 @@ data/
 *.log
 node_modules/
 .DS_Store
+# iOS App 的编译产物和 Xcode 个人设置
+ios/build/
+ios/**/xcuserdata/
+ios/**/*.xcworkspace/xcuserdata/

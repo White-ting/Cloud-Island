@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Type</key><string>PSGroupSpecifier</string>
+			<key>Title</key><string>云岛网址</string>
+			<key>FooterText</key><string>你部署好的云岛网页地址，比如 https://island.example.com/。改完回到云岛，下拉不了的话划掉重开。</string>
+		</dict>
+		<dict>
+			<key>Type</key><string>PSTextFieldSpecifier</string>
+			<key>Key</key><string>server</string>
+			<key>DefaultValue</key><string></string>
+			<key>KeyboardType</key><string>URL</string>
+			<key>AutocapitalizationType</key><string>None</string>
+			<key>AutocorrectionType</key><string>No</string>
+		</dict>
+		<dict>
+			<key>Type</key><string>PSGroupSpecifier</string>
+			<key>Title</key><string>输入框样式</string>
+			<key>FooterText</key><string>改完划掉云岛重开才生效。要 iOS 26 以上才有玻璃输入框。</string>
+		</dict>
+		<dict>
+			<key>Type</key><string>PSMultiValueSpecifier</string>
+			<key>Key</key><string>composer</string>
+			<key>Title</key><string>样式</string>
+			<key>DefaultValue</key><string>duet</string>
+			<key>Titles</key><array><string>两颗圆钮 + 长条</string><string>一整条（像 cc-web）</string></array>
+			<key>Values</key><array><string>duet</string><string>classic</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>

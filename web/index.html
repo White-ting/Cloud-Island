@@ -238,6 +238,11 @@ body.noav-ai .plain.ai>.col,body.noav-me .plain.me>.col{max-width:calc(88% + 46p
 .more{display:none;color:var(--c-mute);font-size:13px;font-weight:700;line-height:12px;height:14px;padding:0 4px;letter-spacing:-.5px;margin:-4px -4px 0;opacity:.7}
 .plain .more{display:block}
 #foot{position:relative;flex:none;margin:0 16px calc(env(safe-area-inset-bottom) + 18px)}
+/* 在云岛 App（ios/）里：输入框换成原生玻璃，App 给 html 加 yd-comp、在 --yd-bottom 里报它占多高。聊天铺到底，底栏透明压在上面，玻璃四周透出聊天 */
+html.yd-comp #foot{margin-top:calc(-1 * var(--yd-bottom,110px));pointer-events:none}
+html.yd-comp #foot>*{pointer-events:auto}
+html.yd-comp #log{padding-bottom:calc(var(--yd-bottom,110px) + 30px)}
+html.yd-comp body.pet-on #log{padding-bottom:calc(var(--yd-bottom,110px) + 66px)}
 body.kb #foot{margin-bottom:8px}
 #qchip{display:none;align-items:center;gap:8px;background:var(--c-glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:14px 14px 4px 4px;padding:8px 6px 8px 12px;margin-bottom:4px;font-size:13px;color:var(--c-mute)}
 #qchip.on{display:flex}
@@ -2138,13 +2143,21 @@ const PV = (() => {
   v.innerHTML = '<img alt=""><video playsinline controls preload="metadata" hidden></video><button class="pvx" type="button">关闭</button><button class="pvs" type="button">保存</button>';
   document.body.appendChild(v);
   const im = v.querySelector('img'), vd = v.querySelector('video'), sv = v.querySelector('.pvs');
-  let url = '', blob = null;
+  let url = '', blob = null, wait = {}, n = 0;
+  window.__ccwSaved = (r) => { const f = wait[r && r.id]; if (f) { delete wait[r.id]; f(r); } };
+  const shell = () => window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ccwSave;   // 云岛 App 里：交给 App 存进相册
   async function getBlob(u) { if (blob && url === u) return blob; const r = await fetch(u); if (!r.ok) throw new Error('取不下来（' + r.status + '）'); return (blob = await r.blob()); }
   async function save() {
     const u = url, name = decodeURIComponent(u.split('/').pop().split('?')[0] || 'image');
     sv.disabled = true; sv.textContent = '在存…';
     try {
       const b = await getBlob(u);
+      if (shell()) {
+        const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
+        const id = ++n, r = await new Promise((ok) => { wait[id] = ok; shell().postMessage({ id, data, name }); setTimeout(() => { if (wait[id]) { delete wait[id]; ok({ ok: false, err: '存相册没回音' }); } }, 30000); });
+        if (!r.ok) throw new Error(r.err || '没存上');
+        sv.textContent = '存好了'; toast('存进相册了'); return;
+      }
       const f = new File([b], name, { type: b.type });
       if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }).catch(() => {}); sv.textContent = '保存'; return; }
       window.open(u, '_blank'); sv.textContent = '保存';
@@ -5481,6 +5494,14 @@ function open() {
     walk.rest = .8; walk.on = true;                        // 站稳，喘口气，接着在输入框上来回走
   };
 }
+// —— 云岛 App（ios/ 文件夹，iOS 26 以上）：顶栏三颗、底下输入框换成系统的液态玻璃 ——
+// App 注入的脚本读页面上这几颗的位置和状态，原生那边画玻璃，点了替你按页面里那颗。下面是给它用的几个口子；浏览器里用不到
+window.__ydText = (t) => { const b = $('#box'); b.value = t; boxFit(); typedSet(); };
+window.__ydAct = (t) => { $('#abox').value = t; typedSet(); };
+window.__ydSend = (t) => { window.__ydText(t); if (document.body.classList.contains('typed')) $('#send').onclick(); };
+window.__ydModelInfo = () => ({ on: false, model: '', effort: '', models: [], efforts: [] });   // 公开版没有换模型的胶囊
+window.__ydModelSet = () => {};
+window.__ydUi = () => ({ nav: !!navOn, sub: !!subOn });
 // 后台脚本 sw.js：打开时先用存着的那份页面，后台取新的。取到新版：刚打开 8 秒内、还没点过、框里没字 → 自己换；不然提示一声。
 // 按页面所在的目录注册（sw.js 跟页面放在一起，放在哪个路径下都行）；直接双击文件打开（file:）时不注册
 if (/^https?:$/.test(location.protocol) && 'serviceWorker' in navigator) {
