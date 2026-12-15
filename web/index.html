@@ -2310,7 +2310,7 @@ async function apiInit() {
   const typed = (get('fe-api') || '').trim().replace(/\/+$/, '');
   // 没填地址：就试网页所在的那一层（网页在 https://example.com/app/ 下面，后端就是 /app/api/…；网页由别的静态服务发出来就认不出，整页假数据）
   const here = /^https?:$/.test(location.protocol) ? location.pathname.replace(/\/[^/]*$/, '') : null, base = typed || here;
-  const was = LIVE + apiWhy;                                  // 连不上时每 1.5 秒会来一次：样子没变就别重画账号页（免得冲掉正在填的地址）
+  const was = LIVE + apiWhy;                                  // 连不上时会自己重连好几次：样子没变就别重画账号页（免得冲掉正在填的地址）
   LIVE = false; API = '';
   if (base == null) { apiWhy = '没填后端地址'; }
   else {
