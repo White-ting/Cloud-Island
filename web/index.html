@@ -321,6 +321,15 @@ body.typed #send i{display:block}
 .pics{display:flex;flex-wrap:wrap;gap:4px;max-width:240px;justify-content:flex-end}
 .pics img{width:118px;height:118px;object-fit:cover;border-radius:14px;display:block}
 .pics.one img{width:auto;height:auto;max-width:220px;max-height:260px}
+/* 三张以上叠成一摞（最多露 3 张，后一张往右错 9px、小 7%），旁边「展开 N」；展开后摊成小方块 */
+.pics.stack{flex-wrap:nowrap;align-items:center;gap:8px}
+.pics.stack .pk{position:relative;flex:none;width:172px;height:226px}
+.pics.stack .pk img{position:absolute;left:0;top:0;width:150px;height:226px;object-fit:cover;border-radius:16px;transform:translateX(calc(var(--i)*9px)) scale(calc(1 - var(--i)*.07));transform-origin:right center;z-index:calc(10 - var(--i));box-shadow:0 2px 12px rgba(0,0,0,.22)}
+.pics.stack .pk img:nth-child(n+4){opacity:0}
+.pics.stack .pkx{flex:none;height:30px;padding:0 12px;border-radius:15px;background:var(--c-glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--c-ink);font-size:12.5px;white-space:nowrap}
+.pics.stack.open{flex-direction:column;align-items:flex-end;gap:4px}
+.pics.stack.open .pk{width:auto;height:auto;max-width:240px;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.pics.stack.open .pk img{position:static;width:118px;height:118px;border-radius:14px;transform:none;box-shadow:none;opacity:1}
 .bub.fcard{display:flex;flex-direction:column;gap:2px;max-width:220px}
 a.bub.fcard{text-decoration:none;-webkit-touch-callout:none}
 /* 长按消息里的字、图片时别弹 iOS 自己的那张菜单（拷贝 / 查询 / 存图），长按只出我们自己的那一排 */
@@ -399,6 +408,11 @@ body.calling.callmin #callPill{transform:translate(-50%,0);opacity:1;pointer-eve
 .dlg-f textarea{display:block;width:100%;min-height:96px;margin-top:14px;border:0;outline:0;border-radius:14px;padding:12px 14px;font:inherit;font-size:16px;line-height:1.5;resize:none;background:rgba(128,128,128,.13);color:var(--c-ink);-webkit-user-select:text;user-select:text}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translate(-50%,-10px);background:rgba(17,17,17,.88);color:#fff;font-size:14px;padding:8px 16px;border-radius:18px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:10}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+/* 没连上后端：顶栏下面一条不消失的横条（点了再连），桌宠先收起来 */
+#offbar{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 62px);transform:translateX(-50%);max-width:calc(100% - 32px);padding:7px 14px;border-radius:16px;background:#fde7b0;color:#5a3d0c;font-size:12.5px;line-height:1.4;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.12);z-index:9}
+#offbar[hidden]{display:none}
+body.th-d #offbar,body.sk-c #offbar{background:#6b4a10;color:#fdeec4}
+body.unlinked #ow-sv,body.unlinked>#pet{visibility:hidden}
 
 /* 导航页：左上角 ≡ 或从屏幕左边往右划，整页从左盖住聊天页；回聊天页是在导航页右半边往左划。
    上面是常用功能的卡片，下面是原来 Me 页拆开的几项；点一项，那一页从右边进来盖住导航页，要先回到导航页才能回聊天页 */
@@ -1916,7 +1930,11 @@ async function attUpAll(files) {
 function attEls(m) {                                          // 消息里：照片拼成一小组（一张的照原比例），文件一个一张小卡
   if (!m.atts) return [];
   const out = [], ims = m.atts.filter(a => a.kind === 'img');
-  if (ims.length) { const p = el('div', 'pics' + (ims.length === 1 ? ' one' : '')); ims.forEach(a => { const i = el('img'); i.src = a.url; i.dataset.pv = a.url; p.appendChild(i); }); out.push(p); }
+  if (ims.length >= 3) {                                      // 三张以上：叠成一摞，旁边一个「展开 N」，点了摊开
+    const p = el('div', 'pics stack'), b = el('button', 'pkx', '展开 ' + ims.length), k = el('div', 'pk'); b.dataset.pkx = ims.length;
+    ims.forEach((a, n) => { const i = el('img'); i.src = a.url; i.dataset.pv = a.url; i.style.setProperty('--i', n); k.appendChild(i); });
+    p.append(b, k); out.push(p);
+  } else if (ims.length) { const p = el('div', 'pics' + (ims.length === 1 ? ' one' : '')); ims.forEach(a => { const i = el('img'); i.src = a.url; i.dataset.pv = a.url; p.appendChild(i); }); out.push(p); }
   m.atts.filter(a => a.kind !== 'img').forEach(a => { const b = el(a.url ? 'a' : 'div', 'bub fcard'); if (a.url) { b.href = a.url; b.dataset.wvt = a.name || ''; } b.append(el('b', '', a.name), el('small', '', a.size)); out.push(b); });
   return out;
 }
@@ -2219,6 +2237,7 @@ log.addEventListener('click', (e) => {
   const msg = e.target.closest('.msg'); if (!msg) return;
   const vo = e.target.closest('.vo'), vs = e.target.closest('.vsub.fail');
   if (vo || vs) { const m = byId(+msg.dataset.id); if (vs) { if (m && m.retry) m.retry(); return; } if (m && m.vurl) { vPlay(m, vo); return; } }
+  const pkx = e.target.closest('[data-pkx]'); if (pkx) { const w = pkx.closest('.pics.stack'), on = w.classList.toggle('open'); pkx.textContent = on ? '收起' : '展开 ' + pkx.dataset.pkx; return; }   // 一摞图：展开 / 收起
   const mi = e.target.closest('img.mdimg,[data-pv]'); if (mi) { PV.open(mi.dataset.pv || mi.src); return; }   // 点图：全屏看，底下能存
   const cpb = e.target.closest('.cpb'); if (cpb) { copyText(cpb.parentNode.querySelector('pre').textContent).then(ok => toast(ok ? '复制了' : '没复制成，长按里面的字选')); return; }
   const m = byId(+msg.dataset.id);
@@ -2291,6 +2310,7 @@ async function apiInit() {
   const typed = (get('fe-api') || '').trim().replace(/\/+$/, '');
   // 没填地址：就试网页所在的那一层（网页在 https://example.com/app/ 下面，后端就是 /app/api/…；网页由别的静态服务发出来就认不出，整页假数据）
   const here = /^https?:$/.test(location.protocol) ? location.pathname.replace(/\/[^/]*$/, '') : null, base = typed || here;
+  const was = LIVE + apiWhy;                                  // 连不上时每 1.5 秒会来一次：样子没变就别重画账号页（免得冲掉正在填的地址）
   LIVE = false; API = '';
   if (base == null) { apiWhy = '没填后端地址'; }
   else {
@@ -2304,25 +2324,36 @@ async function apiInit() {
     }
   }
   document.body.classList.toggle('live', LIVE);
-  if (sub.dataset.t === '账号' && subOn) subOpen('账号', true);
+  if (sub.dataset.t === '账号' && subOn && was !== LIVE + apiWhy) subOpen('账号', true);
   return LIVE;
 }
 const unwait = () => document.documentElement.classList.remove('wait');   // 见 <head> 里的说明
-// 连接这一步包成 link()：没连上就先给小样、说一声，过 3/6/12/24 秒自己再连；回到前台、网络恢复时也再连。连上了换成真的
+// 连接这一步包成 link()：没连上就先给小样，顶栏下面挂一条横条说清楚、桌宠收起来；每 1.5 秒自己再连一次，
+// 连着失败 OFF_N 次就不自己连了，横条改成「点这里再连」。回到前台、网络恢复时立刻再连。连回来收横条、放回桌宠、说一声
 const http = /^https?:$/.test(location.protocol);
-let linking = null, relinkN = 0;
+let linking = null, relinkN = 0, offShown = false;
+const OFF_N = 6;
+const offBar = document.createElement('button'); offBar.id = 'offbar'; offBar.hidden = true; document.body.appendChild(offBar);
+function offSet(off) {                                       // 横条和桌宠跟着连没连上走
+  if (off) offBar.textContent = '没连上云岛 · 现在看到的是小样 · ' + (relinkN < OFF_N ? '在重连…' : '点这里再连');
+  offBar.hidden = !off; document.body.classList.toggle('unlinked', off);
+  if (!off && offShown) toast('连上了');
+  offShown = off;
+}
 function link() {
   if (linking) return linking;
   linking = apiInit().then(ok => ok ? liveAis() : null).catch(() => {}).finally(() => {
     linking = null; unwait();
-    if (!http || LIVE) { relinkN = 0; return; }
-    if (!relinkN) toast('没连上后端，先给小样看；过几秒自己再连');
-    if (relinkN < 4) setTimeout(link, 3000 * 2 ** relinkN++);
+    if (!http) return;
+    if (LIVE) { relinkN = 0; offSet(false); return; }
+    relinkN++; offSet(true);
   });
   return linking;
 }
 link();
+setInterval(() => { if (http && !LIVE && relinkN < OFF_N && document.visibilityState === 'visible') link(); }, 1500);
 const relink = () => { if (http && !LIVE && document.visibilityState === 'visible') { relinkN = 0; link(); } };
+offBar.onclick = () => { if (LIVE) return; relinkN = 0; offSet(true); link(); };
 document.addEventListener('visibilitychange', relink);
 addEventListener('online', relink);
 
@@ -3508,7 +3539,8 @@ hillsMount();
 // ───── 小山：点远山拉近，记事长成的山按螺旋摆（向日葵那种：一圈圈往外，最中间是最早成山的） ─────
 // 地面当成一块平地：gz 0 是最近、1 是最远；越远越小、越淡、越往上。山高照高度，高的山顶长一棵树
 function hillsMount() {
-  const hs = (opt.hills || []).slice().sort((a, b) => (a.hAt || a.t || 0) - (b.hAt || b.t || 0));
+  // 只画最高的 12 座（一样高的挑最近长高的），挑完再按时间排回去摆；矮的等长高了自然冒出来
+  const hs = (opt.hills || []).slice().sort((a, b) => (b.h - a.h) || ((b.hAt || b.t || 0) - (a.hAt || a.t || 0))).slice(0, 12).sort((a, b) => (a.hAt || a.t || 0) - (b.hAt || b.t || 0));
   const hl = el('svg', { id: 'pd-hl', viewBox: '0 0 440 500', preserveAspectRatio: 'xMidYMid slice' }, null);
   pondEl.insertBefore(hl, pondEl.querySelector('#pd-tex'));
   // 跟背景远山一个画法（叠在一起，别像钟乳石）：每座山是一道宽山脊，底下一直填到画面底，
@@ -4108,13 +4140,16 @@ let netL = null, netV = null, netRun = 0;                    // 排好的位置�
 // 人物：用「你」这种人物代词把有关你的都串起来（后端存的「她」也当成「你」）。每条可以带 ppl: ['你', 'AI 的名字'…]（TA 记的时候写）；没写的，从字面猜
 const memPpl = (m) => { const t = String(m.text || ''); return [...new Set((m.ppl || [/你|她/.test(t) || m.by === 'me' ? '你' : null, ...AIS.map(a => a.name || aiName(a.model)).filter(n => n && t.includes(n)), /阿岚/.test(t) ? '阿岚' : null, /朋友/.test(t) ? '朋友' : null])
   .filter(Boolean).map(w => w === '她' ? '你' : w))]; };
+const NET_MAX = 300, NET_KW = 60;                            // 关系图最多画最近 300 条（钉住的不管多旧都画），关键词最多 60 个，多了会卡
 function netLayout(a) {                                      // 三维的：每个点有 x y z，排成一团，像个星团
+  a = a.slice().sort((x, y) => (y.t || 0) - (x.t || 0)).filter((m, i) => i < NET_MAX || m.pin);
   const sig = 'p|' + a.map(m => m.id + (m.pin ? '*' : '') + ':' + (m.kw || []).join('/') + '<' + (m.from || []).join(',') + (m.lv || '')).join('|'); if (netL && netL.sig === sig) return netL;
-  const kws = {}; a.forEach(m => (m.kw || []).forEach(k => (kws[k] = kws[k] || []).push(m.id)));
+  const kw0 = {}; a.forEach(m => (m.kw || []).forEach(k => (kw0[k] = kw0[k] || []).push(m.id)));
+  const kws = {}; Object.keys(kw0).filter(k => kw0[k].length >= 2).sort((x, y) => kw0[y].length - kw0[x].length).slice(0, NET_KW).forEach(k => { kws[k] = kw0[k]; });   // 只留被两条以上用到的
   const N = [], E = [], idx = {};
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   Object.keys(kws).forEach(k => { idx['k:' + k] = N.length; N.push({ id: 'k:' + k, k, n: kws[k].length, q: 30 + kws[k].length * 9 }); });
-  a.forEach(m => { idx[m.id] = N.length; N.push({ id: m.id, m, n: 1, q: 13 }); (m.kw || []).forEach(k => E.push([N.length - 1, idx['k:' + k]])); });
+  a.forEach(m => { idx[m.id] = N.length; N.push({ id: m.id, m, n: 1, q: 13 }); (m.kw || []).forEach(k => { if (kws[k]) E.push([N.length - 1, idx['k:' + k]]); }); });
   a.forEach(m => (m.from || []).forEach(id => { if (idx[id] != null) E.push([idx[m.id], idx[id], 1]); }));
   const ppl = {}; a.forEach(m => memPpl(m).forEach(w => (ppl[w] = ppl[w] || []).push(m.id)));              // 第三项是 2：连到人物的细线
   Object.keys(ppl).forEach(w => { idx['p:' + w] = N.length; N.push({ id: 'p:' + w, who: w, n: ppl[w].length, q: 44 + ppl[w].length * 2 }); ppl[w].forEach(id => E.push([idx[id], N.length - 1, 2])); });   // 第三项是 1：记忆和记忆直接连着（从这来 / 凭这条 / 回答了），比关键词那种线拉得更近
@@ -4750,7 +4785,7 @@ const SCH = {
   who: ['谁说的', [['', '都算'], ['ai', 'TA 说的'], ['me', '我说的']]],
   kind: ['是什么', [['', '都算'], ['text', '说的话'], ['act', '动作'], ['voice', '语音条'], ['call', '电话里说的'], ['run', '运行过的（卡片、组件、命令）']]],
   when: ['什么时候', [['', '不限'], ['1', '今天'], ['7', '最近 7 天'], ['30', '最近 30 天'], ['day', '挑一天']]],
-  where: ['在哪找', [['', '所有对话'], ['here', '只在现在这个对话']]],
+  where: ['在哪找', [['', '只在现在这个对话'], ['all', '所有对话']]],   // 默认只搜现在这个对话，每次打开搜索都回到这里
 };
 let sch = { q: '', who: '', kind: '', when: '', where: '', day: '', open: null };
 const schKind = (m) => m.run ? 'run' : m.voice ? 'voice' : m.spoken ? 'call' : 'text';
@@ -4758,7 +4793,7 @@ function schFind() {
   const q = sch.q.trim().toLowerCase(), out = [], now = Date.now(), d0 = new Date(); d0.setHours(0, 0, 0, 0);
   const convs = AIS.map((a, i) => ({ name: aiN(i), ai: i, data: a.data })).concat(GROUPS.map((g, j) => ({ name: g.name, grp: j, data: g.data })));
   convs.forEach(c => {
-    if (sch.where === 'here' && (grpCur >= 0 ? c.grp !== grpCur : c.ai !== aiCur || c.grp != null)) return;
+    if (sch.where !== 'all' && (grpCur >= 0 ? c.grp !== grpCur : c.ai !== aiCur || c.grp != null)) return;
     c.data.forEach(m => {
       if (m.call) return;
       const kind = schKind(m), who = m.run ? 'ai' : m.who;
@@ -4786,7 +4821,7 @@ function schList() {
     if (d !== day) { h += (day ? '</div>' : '') + '<div class="sch-day">' + d + '</div><div class="rows2">'; day = d; }
     const a = Math.max(0, x.at - 14), cutT = (a ? '…' : '') + x.text.slice(a, a + 70);
     const body = q ? esc(cutT).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (w) => '<mark>' + w + '</mark>') : esc(cutT);
-    h += '<button class="sr" data-sr="' + x.m.id + '" data-c="' + (x.c.grp != null ? 'g' + x.c.grp : x.c.ai) + '"><small><b>' + esc(x.name) + '</b>' + (tag[x.kind] ? '<span>' + tag[x.kind] + '</span>' : '') + (sch.where ? '' : '<span>' + (x.c.grp != null ? esc(x.c.name) + '（群）' : x.name === '我' ? '跟 ' + esc(x.c.name) : '') + '</span>') + '<time>' + hm(x.m.t) + '</time></small><p' + (x.act ? ' class="act"' : '') + '>' + body + '</p></button>';
+    h += '<button class="sr" data-sr="' + x.m.id + '" data-c="' + (x.c.grp != null ? 'g' + x.c.grp : x.c.ai) + '"><small><b>' + esc(x.name) + '</b>' + (tag[x.kind] ? '<span>' + tag[x.kind] + '</span>' : '') + (sch.where !== 'all' ? '' : '<span>' + (x.c.grp != null ? esc(x.c.name) + '（群）' : x.name === '我' ? '跟 ' + esc(x.c.name) : '') + '</span>') + '<time>' + hm(x.m.t) + '</time></small><p' + (x.act ? ' class="act"' : '') + '>' + body + '</p></button>';
   });
   return '<div class="sb-note" style="margin:14px 8px 0">找到 ' + r.length + ' 条' + (r.length > 60 ? '，先列最近 60 条' : '') + '</div>' + h + '</div>';
 }
@@ -5292,7 +5327,7 @@ sub.addEventListener('click', (e) => {
   }
   if (e.target.closest('#sndPick')) { sndOpen = !sndOpen; return subOpen('通知', true); }
   const sn = e.target.closest('[data-snd]'); if (sn) { OPTS.snd = sn.dataset.snd; optSave(); sndPlay(OPTS.snd); return subOpen('通知', true); }
-  if (e.target.closest('#apiSave')) { set('fe-api', $('#apiIn').value.trim() || null); return apiInit().then(ok => { toast(ok ? '存好了，连上了' : '存好了 · ' + apiWhy); if (ok) liveAis(); }); }
+  if (e.target.closest('#apiSave')) { set('fe-api', $('#apiIn').value.trim() || null); return apiInit().then(ok => { toast(ok ? '存好了，连上了' : '存好了 · ' + apiWhy); if (ok) { relinkN = 0; offShown = false; offSet(false); liveAis(); } }); }
   if (e.target.closest('#out2')) { if (LIVE) api('/api/logout', { method: 'POST', body: {} }).catch(() => {}); subSet(false); navSet(false); return $('#again').click(); }   // 后端开了网页口令时顺便清掉登录
 
   const b = e.target.closest('[data-bg]'); if (b) { set('fe-bg2', b.dataset.bg); if (get('fe-plain') !== '1') { bgPick = b.dataset.bg; bgSet(); } subOpen('外观', true); }
