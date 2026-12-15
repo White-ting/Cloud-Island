@@ -2328,14 +2328,14 @@ async function apiInit() {
   return LIVE;
 }
 const unwait = () => document.documentElement.classList.remove('wait');   // 见 <head> 里的说明
-// 连接这一步包成 link()：没连上就先给小样，顶栏下面挂一条横条说清楚、桌宠收起来；每 1.5 秒自己再连一次，
-// 连着失败 OFF_N 次就不自己连了，横条改成「点这里再连」。回到前台、网络恢复时立刻再连。连回来收横条、放回桌宠、说一声
+// 连接这一步包成 link()：没连上就先给小样，顶栏下面挂一条横条说清楚、桌宠收起来；过 3/6/12/24 秒自己再连，
+// 四次都没连上，横条改成「点这里再连」。横条每 1.5 秒照现在的样子刷新一次。回到前台、网络恢复、点横条时从头再连。连回来收横条、放回桌宠、说一声
 const http = /^https?:$/.test(location.protocol);
-let linking = null, relinkN = 0, offShown = false;
-const OFF_N = 6;
+let linking = null, relinkN = 0, offShown = false, gaveUp = false;   // gaveUp：四次都没连上，不自己再连了
+const OFF_N = 4;
 const offBar = document.createElement('button'); offBar.id = 'offbar'; offBar.hidden = true; document.body.appendChild(offBar);
 function offSet(off) {                                       // 横条和桌宠跟着连没连上走
-  if (off) offBar.textContent = '没连上云岛 · 现在看到的是小样 · ' + (relinkN < OFF_N ? '在重连…' : '点这里再连');
+  if (off) offBar.textContent = '没连上云岛 · 现在看到的是小样 · ' + (gaveUp ? '点这里再连' : '在重连…');
   offBar.hidden = !off; document.body.classList.toggle('unlinked', off);
   if (!off && offShown) toast('连上了');
   offShown = off;
@@ -2345,15 +2345,16 @@ function link() {
   linking = apiInit().then(ok => ok ? liveAis() : null).catch(() => {}).finally(() => {
     linking = null; unwait();
     if (!http) return;
-    if (LIVE) { relinkN = 0; offSet(false); return; }
-    relinkN++; offSet(true);
+    if (LIVE) { relinkN = 0; gaveUp = false; offSet(false); return; }
+    if (relinkN < OFF_N) setTimeout(link, 3000 * 2 ** relinkN++); else gaveUp = true;
+    offSet(true);
   });
   return linking;
 }
 link();
-setInterval(() => { if (http && !LIVE && relinkN < OFF_N && document.visibilityState === 'visible') link(); }, 1500);
-const relink = () => { if (http && !LIVE && document.visibilityState === 'visible') { relinkN = 0; link(); } };
-offBar.onclick = () => { if (LIVE) return; relinkN = 0; offSet(true); link(); };
+setInterval(() => { if (http && !linking) offSet(!LIVE && offShown); }, 1500);   // 只刷新横条，不重连
+const relink = () => { if (http && !LIVE && document.visibilityState === 'visible') { relinkN = 0; gaveUp = false; link(); } };
+offBar.onclick = () => { if (LIVE) return; relinkN = 0; gaveUp = false; offSet(true); link(); };
 document.addEventListener('visibilitychange', relink);
 addEventListener('online', relink);
 
@@ -3540,7 +3541,7 @@ hillsMount();
 // 地面当成一块平地：gz 0 是最近、1 是最远；越远越小、越淡、越往上。山高照高度，高的山顶长一棵树
 function hillsMount() {
   // 只画最高的 12 座（一样高的挑最近长高的），挑完再按时间排回去摆；矮的等长高了自然冒出来
-  const hs = (opt.hills || []).slice().sort((a, b) => (b.h - a.h) || ((b.hAt || b.t || 0) - (a.hAt || a.t || 0))).slice(0, 12).sort((a, b) => (a.hAt || a.t || 0) - (b.hAt || b.t || 0));
+  const hs = (opt.hills || []).slice().sort((a, b) => ((b.h || 0) - (a.h || 0)) || ((b.hAt || b.t || 0) - (a.hAt || a.t || 0))).slice(0, 12).sort((a, b) => (a.hAt || a.t || 0) - (b.hAt || b.t || 0));
   const hl = el('svg', { id: 'pd-hl', viewBox: '0 0 440 500', preserveAspectRatio: 'xMidYMid slice' }, null);
   pondEl.insertBefore(hl, pondEl.querySelector('#pd-tex'));
   // 跟背景远山一个画法（叠在一起，别像钟乳石）：每座山是一道宽山脊，底下一直填到画面底，
@@ -4288,7 +4289,7 @@ function memBody() {
     + '<div class="nv-sec">记忆锁</div><div class="rows2"><button class="row" data-mfold="lock"><span>' + (memLock() ? '改、删之前要输密码' : '给改和删上一把锁') + '</span><em>' + (memLock() ? '开着 ' : '') + (memFold === 'lock' ? '⌃' : '›') + '</em></button></div>'
     + (memFold === 'lock' ? (memLock() ? '<div class="fld"><input id="lkOld" type="password" autocomplete="off" placeholder="现在的密码"></div>' : '')
       + '<div class="fld"><input id="lkNew" type="password" autocomplete="off" placeholder="' + (memLock() ? '新密码（不填就是关掉锁）' : '设一个密码') + '"></div><button class="btn" id="lkSave">存好</button>'
-      + '<div class="sb-note">进记忆库以后第一次改、删、设固有时输一次，离开记忆库自动锁上。密码放在 ' + esc(AI) + ' 固有记忆的角落里，忘了可以问 TA。TA 不会随口给：会先问你一两件记忆库里不显眼的事，确认是你。</div>' : '')
+      + '<div class="sb-note">进记忆库以后第一次改、删、设固有时输一次，离开记忆库自动锁上。密码只存在这台浏览器里，换浏览器或设备就没有这把锁；忘了的话，清掉这个网站的浏览器数据就解开了（会连这个网站的其他设置一起清掉）。</div>' : '')
     + '<div class="nv-sec">导出与备份</div><div class="mm-two"><button class="btn" id="mmOut">导出</button><button class="btn" id="mmImp">导入</button></div>'
     + '<input type="file" id="mmFile" accept=".json,application/json" hidden><div class="sb-note">导出是一个 .json 文件。导入是合并：同一条不会重复，原有的不会被删。导出不带密码和任何 Key。</div>';
 }
@@ -5327,7 +5328,7 @@ sub.addEventListener('click', (e) => {
   }
   if (e.target.closest('#sndPick')) { sndOpen = !sndOpen; return subOpen('通知', true); }
   const sn = e.target.closest('[data-snd]'); if (sn) { OPTS.snd = sn.dataset.snd; optSave(); sndPlay(OPTS.snd); return subOpen('通知', true); }
-  if (e.target.closest('#apiSave')) { set('fe-api', $('#apiIn').value.trim() || null); return apiInit().then(ok => { toast(ok ? '存好了，连上了' : '存好了 · ' + apiWhy); if (ok) { relinkN = 0; offShown = false; offSet(false); liveAis(); } }); }
+  if (e.target.closest('#apiSave')) { set('fe-api', $('#apiIn').value.trim() || null); return apiInit().then(ok => { toast(ok ? '存好了，连上了' : '存好了 · ' + apiWhy); if (ok) { relinkN = 0; gaveUp = false; offShown = false; offSet(false); liveAis(); } }); }
   if (e.target.closest('#out2')) { if (LIVE) api('/api/logout', { method: 'POST', body: {} }).catch(() => {}); subSet(false); navSet(false); return $('#again').click(); }   // 后端开了网页口令时顺便清掉登录
 
   const b = e.target.closest('[data-bg]'); if (b) { set('fe-bg2', b.dataset.bg); if (get('fe-plain') !== '1') { bgPick = b.dataset.bg; bgSet(); } subOpen('外观', true); }
