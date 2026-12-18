@@ -1271,7 +1271,7 @@ $('#bgswap').onclick = () => { bgPick = BGS[(BGS.indexOf(bgPick) + 1) % BGS.leng
     $('#hello').textContent = list[i]; const sb = document.querySelector('#wel .sub'); if (sb && zh) sb.textContent = zh; }
   const base = (get('fe-api') || '').trim().replace(/\/+$/, '') || location.pathname.replace(/\/[^/]*$/, '');   // 跟 apiInit 一样：没填后端地址就试网页所在那一层
   const who = get('fe-aicur');                                // 用上次聊的那个 AI 的；第一次打开还不知道是谁，等连上后端、选好 AI 再取（lwPull）
-  if (who && /^https?:$/.test(location.protocol)) fetch(base + '/api/lockwords?ai=' + encodeURIComponent(who), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d && 'words' in d) set(K, d.words && typeof d.words === 'object' ? JSON.stringify(d.words) : null); }).catch(() => {}); }
+  if (who && /^https?:$/.test(location.protocol)) fetch(base + '/api/lockwords?ai=' + encodeURIComponent(who), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (!LIVE && get('fe-aicur') === who && d && 'words' in d) set(K, d.words && typeof d.words === 'object' ? JSON.stringify(d.words) : null); }).catch(() => {}); }
 
 // AI 叫什么：默认照模型名认出来（Claude、ChatGPT、Gemini、Grok…），认不出就用模型名本身。以后可以让人自己改
 let MODEL = 'Opus 4.6';
@@ -1334,8 +1334,15 @@ function aiPick(i) {
   if (busyLock() || (i === aiCur && grpCur < 0)) return;
   if (CALLN.on && i !== CALLN.i) return toast('在打电话，先挂断再换'); busyLeave();
   grpCur = -1; document.body.classList.remove('ingrp');
+  // 点推送也能切换 TA，不能把原来那张表单交给新 TA。
+  if (subOn && (subCur === '开屏字幕' || subCur === '语音和通话')) subSet(false);
   aiCur = i; MODEL = AIS[i].model; AI = AIS[i].name || aiName(MODEL); data = AIS[i].data;
-  if (LIVE && AIS[i].id) { set('fe-aicur', AIS[i].id); if (!(AIS[i].live && AIS[i].live.done)) liveLoad(i).then(() => { if (aiCur === i && grpCur < 0) renderAll(); }); lwPull(AIS[i].id); dshPending(i); }
+  if (LIVE && AIS[i].id) {
+    if (get('fe-aicur') !== AIS[i].id) set('fe-lockwords', null);
+    set('fe-aicur', AIS[i].id);
+    if (!(AIS[i].live && AIS[i].live.done)) liveLoad(i).then(() => { if (aiCur === i && grpCur < 0) renderAll(); });
+    lwPull(AIS[i].id); dshPending(i);
+  }
   headSet(); wmDraw(); log.style.setProperty('--av', AV[i % 3]); setQuote(null); renderAll(); cardLoad(); navBuild(); CAP.model = MODEL; capBuild(); aiPop();
   log.classList.remove('rise'); void log.offsetWidth; log.classList.add('rise');
 }
@@ -2790,22 +2797,46 @@ async function pushSet(on) {
 
 // —— 开屏字幕：一个 AI 一套，8 个时段各 1–5 句（GET / PUT /api/lockwords?ai=、POST /api/lockwords/write 让 TA 写）——
 // 开页时用的是这台设备存着的那套（fe-lockwords，上次聊的那个 AI 的）；选 AI 时顺手取新的，下次打开用
-function lwPull(id) {
+function settingsHere(title, id) {
+  return subOn && subCur === title && LIVE && AIS[aiCur]?.id === id;
+}
+// 每个 TA 一份状态。切走时请求可以完成，但不能打开设置或改掉另一个 TA 的表单。
+const lwStates = new Map();
+function lwState(id) {
+  if (!lwStates.has(id)) lwStates.set(id, {});
+  return lwStates.get(id);
+}
+function lwStored(id, words) {
+  lwState(id).words = words;
+  if (get('fe-aicur') === id) set('fe-lockwords', words ? JSON.stringify(words) : null);
+}
+async function lwPull(id) {
   if (!LIVE || !id) return;
-  api('/api/lockwords?ai=' + encodeURIComponent(id)).then(d => { lwC[id] = d.words || null; if (get('fe-aicur') === id) set('fe-lockwords', d.words ? JSON.stringify(d.words) : null); }).catch(() => {});
+  const s = lwState(id);
+  if (s.loading || s.busy) return;
+  s.loading = true; s.error = '';
+  try {
+    const r = await api('/api/lockwords?ai=' + encodeURIComponent(id));
+    lwStored(id, r.words || null);
+  } catch (e) { s.error = e.message; }
+  finally {
+    s.loading = false;
+    if (settingsHere('开屏字幕', id)) subOpen('开屏字幕', true);
+  }
 }
 const LW_SLOTS = [['late_night', '深夜 0–5 点'], ['dawn', '清晨 5–8 点'], ['morning', '上午 8–11 点'], ['noon', '中午 11–13 点'], ['afternoon', '下午 13–17 点'], ['dusk', '傍晚 17–19 点'], ['evening', '晚上 19–22 点'], ['night', '夜里 22–24 点']];
-var lwC = {}, lwDraft = null, lwBusy = false;
 function lwBody() {
   if (!LIVE || !AIS[aiCur] || !AIS[aiCur].id) return '<div class="sb-note">接上后端以后，开屏那句话可以按时段自己填，或者让 TA 写一套。现在开屏是按时间的问候。</div>';
-  const id = AIS[aiCur].id;
-  if (!lwDraft && !(id in lwC)) { lwC[id] = undefined; api('/api/lockwords?ai=' + encodeURIComponent(id)).then(d => { lwC[id] = d.words || null; }).catch(e => { lwC[id] = null; toast('取开屏字幕：' + e.message); }).finally(() => { if (sub.dataset.t === '开屏字幕') subOpen('开屏字幕', true); }); }
-  if (!lwDraft && lwC[id] === undefined) return '<div class="sb-note">在取…</div>';
-  const w = lwDraft || lwC[id] || {}, zh = w.zh || {};
-  return '<div class="sb-note">这是 ' + esc(AI) + ' 的一套。每个时段写 1–5 句，一行一句，按北京时间从这个时段里挑一句；想在底下配一行中文，就在那句后面加「｜」再写中文（8 个时段都要配齐，少一段，中文就整套不用）。都空着就用原来的时间问候。</div>'
-    + LW_SLOTS.map(([k, n]) => '<div class="nv-sec">' + n + '</div><div class="fld"><textarea data-lw="' + k + '" rows="3" placeholder="一行一句">' + esc((w[k] || []).map((s, i) => s + (zh[k] && zh[k][i] ? ' ｜ ' + zh[k][i] : '')).join('\n')) + '</textarea></div>').join('')
-    + '<div class="mm-two"><button class="btn" id="lwSave">存好</button><button class="btn" id="lwWrite"' + (lwBusy ? ' disabled' : '') + '>' + (lwBusy ? 'TA 在写…' : '让 TA 写一套') + '</button></div>'
-    + (lwDraft ? '<div class="sb-note">上面是 TA 刚写的草稿，还没存。看过、改好，点「存好」才算数。</div>' : '<div class="sb-note">「让 TA 写一套」用 TA 自己的模型和人格写，不带聊天记录，写完先给你看。</div>');
+  const id = AIS[aiCur].id, s = lwState(id);
+  if (s.error) return '<div class="sb-note">没取到：' + esc(s.error) + '</div><button class="btn" id="lwRetry">重试</button>';
+  if (s.words === undefined && !s.loading) lwPull(id);
+  if (s.loading) return '<div class="sb-note">在取…</div>';
+  const w = s.draft || s.words || {}, zh = w.zh || {};
+  const disabled = s.busy ? ' disabled' : '';
+  return '<div class="sb-note">这是 ' + esc(AI) + ' 的一套。每个时段写 1–5 句，一行一句，按北京时间从这个时段里挑一句；想在底下配一行中文，就在那句后面加「｜」再写中文（8 个时段都要配齐，少一段，中文就整套不用）。全部留空后点「存好」，确认后恢复时间问候。</div>'
+    + LW_SLOTS.map(([k, n]) => '<div class="nv-sec">' + n + '</div><div class="fld"><textarea data-lw="' + k + '" rows="3" placeholder="一行一句"' + disabled + '>' + esc((w[k] || []).map((s, i) => s + (zh[k] && zh[k][i] ? ' ｜ ' + zh[k][i] : '')).join('\n')) + '</textarea></div>').join('')
+    + '<div class="mm-two"><button class="btn" id="lwSave"' + disabled + '>存好</button><button class="btn" id="lwWrite"' + disabled + '>' + (s.busy === 'write' ? 'TA 在写…' : '让 TA 写一套') + '</button></div>'
+    + (s.draft ? '<div class="sb-note">上面是 TA 刚写的草稿，还没存。看过、改好，点「存好」才算数。</div>' : '<div class="sb-note">「让 TA 写一套」用 TA 自己的模型和人格写，不带聊天记录，写完先给你看。</div>');
 }
 function lwRead() {
   const w = {}, zh = {}; let anyZh = false;
@@ -2814,19 +2845,44 @@ function lwRead() {
   if (anyZh) w.zh = zh;
   return w;
 }
-function lwClick(e) {
-  const id = LIVE && AIS[aiCur] && AIS[aiCur].id; if (!id) return;
-  if (e.target.closest('#lwSave')) {
-    const w = lwRead(), empty = LW_SLOTS.every(([k]) => !w[k].length);
-    if (empty) return toast('一句都没写');
-    return api('/api/lockwords?ai=' + encodeURIComponent(id), { method: 'PUT', body: { words: w } }).then(r => {
-      lwC[id] = r.words; lwDraft = null; if (get('fe-aicur') === id) set('fe-lockwords', JSON.stringify(r.words));
-      subOpen('开屏字幕', true); toast(w.zh && !r.words.zh ? '存好了（中文没配齐，没用上）' : '存好了，下次打开就是它'); }).catch(er => toast('没存上：' + er.message));
+async function lwClick(e) {
+  const id = LIVE && AIS[aiCur]?.id; if (!id) return;
+  const s = lwState(id), here = () => settingsHere('开屏字幕', id);
+  if (!here() || s.busy || s.loading) return;
+  if (e.target.closest('#lwRetry')) {
+    const pending = lwPull(id);
+    subOpen('开屏字幕', true);
+    return pending;
   }
-  if (e.target.closest('#lwWrite')) {
-    if (lwBusy) return; lwBusy = true; subOpen('开屏字幕', true); toast('TA 在写，可能要一会儿');
-    api('/api/lockwords/write', { method: 'POST', body: { ai: id } }).then(r => { lwDraft = r.words; toast('写好了，看过再存'); })
-      .catch(er => toast('没写成：' + er.message)).finally(() => { lwBusy = false; if (sub.dataset.t === '开屏字幕') subOpen('开屏字幕', true); });
+  const write = e.target.closest('#lwWrite'), save = e.target.closest('#lwSave');
+  if (!write && !save) return;
+  const w = save ? lwRead() : null, reset = save && LW_SLOTS.every(([k]) => !w[k].length);
+  if (reset) {
+    const ok = await dlg({ title: '恢复时间问候？', text: '会清掉 ' + AI + ' 存好的开屏字幕和草稿。', ok: '恢复' });
+    if (!ok || !here() || !save.isConnected) return;
+  }
+  s.busy = write ? 'write' : 'save';
+  sub.querySelectorAll('[data-lw], #lwSave, #lwWrite').forEach(el => { el.disabled = true; });
+  if (write) write.textContent = 'TA 在写…';
+  try {
+    if (write) {
+      const r = await api('/api/lockwords/write', { method: 'POST', body: { ai: id } });
+      s.draft = r.words;
+      if (here()) toast('写好了，看过再存');
+    } else {
+      const r = await api('/api/lockwords?ai=' + encodeURIComponent(id), { method: 'PUT', body: reset ? { reset: true } : { words: w } });
+      lwStored(id, r.words); s.draft = null;
+      if (here()) toast(reset ? '已恢复时间问候' : w.zh && !r.words.zh ? '存好了（中文没配齐，没用上）' : '存好了，下次打开就是它');
+    }
+    s.busy = null;
+    if (here()) subOpen('开屏字幕', true);
+  } catch (er) {
+    s.busy = null;
+    if (!here()) return;
+    // 失败时保留用户刚填的文字。
+    sub.querySelectorAll('[data-lw], #lwSave, #lwWrite').forEach(el => { el.disabled = false; });
+    $('#lwWrite').textContent = '让 TA 写一套';
+    toast((write ? '没写成：' : '没存上：') + er.message);
   }
 }
 
@@ -2837,7 +2893,7 @@ function vKey(j) { return svcLive() && AIS[j] && AIS[j].id ? AIS[j].id : j; }   
 function vcBody() {
   if (!LIVE || !AIS[aiCur] || !AIS[aiCur].id) return '';
   const id = AIS[aiCur].id, s = vcC[id], head = '<div class="nv-sec">' + esc(AI) + ' 自己的声音</div>';
-  if (s === undefined) { vcC[id] = null; api('/api/voice/' + encodeURIComponent(id)).then(r => { vcC[id] = r; }).catch(e => { vcC[id] = { err: e.message }; }).finally(() => { if (sub.dataset.t === '语音和通话') subOpen('语音和通话', true); }); }
+  if (s === undefined) { vcC[id] = null; api('/api/voice/' + encodeURIComponent(id)).then(r => { vcC[id] = r; }).catch(e => { vcC[id] = { err: e.message }; }).finally(() => { if (settingsHere('语音和通话', id)) subOpen('语音和通话', true); }); }
   if (!s) return head + '<div class="sb-note">在取…</div>';
   if (s.err) return head + '<div class="sb-note">没取到：' + esc(s.err) + '</div>';
   const o = vcDraft || s.own || {}, u = s.use || {};
@@ -2852,15 +2908,24 @@ function vcBody() {
 }
 function vcClick(e) {
   if (!LIVE || !AIS[aiCur] || !AIS[aiCur].id) return false;
-  const id = AIS[aiCur].id, s = vcC[id]; if (!s || s.err) return false;
+  const id = AIS[aiCur].id, s = vcC[id]; if (!s || s.err || !settingsHere('语音和通话', id)) return false;
   const cur = () => ({ prov: (vcDraft || s.own || {}).prov || '', voice: $('#vcVoice').value.trim(), model: $('#vcModel').value.trim(), url: $('#vcUrl').value.trim(), speed: $('#vcSpd').value.trim() });
   const pv = e.target.closest('#vcProv');
-  if (pv) { const d = cur(); pickPop(pv, VC_PROV, d.prov).then(v => { if (v == null) return; vcDraft = Object.assign(d, { prov: v }); subOpen('语音和通话', true); }); return true; }
-  if (e.target.closest('#vcSave')) {
+  if (pv) { const d = cur(); pickPop(pv, VC_PROV, d.prov).then(v => { if (v == null || !pv.isConnected || !settingsHere('语音和通话', id)) return; vcDraft = Object.assign(d, { prov: v }); subOpen('语音和通话', true); }); return true; }
+  const save = e.target.closest('#vcSave');
+  if (save) {
     const d = cur(), sp = d.speed === '' ? null : +d.speed;
     if (sp != null && !(sp >= .25 && sp <= 4)) { toast('语速要在 0.25 到 4 之间'); return true; }
+    save.disabled = true;
     api('/api/voice/' + encodeURIComponent(id), { method: 'PUT', body: { prov: d.prov || null, voice: d.voice || null, model: d.model || null, url: d.url || null, speed: sp } })
-      .then(r => { vcC[id] = r; vcDraft = null; subOpen('语音和通话', true); toast('存好了'); }).catch(er => toast('没存上：' + er.message));
+      .then(r => {
+        vcC[id] = r;
+        if (!settingsHere('语音和通话', id) || !save.isConnected) return;
+        const now = cur();
+        if (Object.keys(d).every(k => now[k] === d[k])) { vcDraft = null; subOpen('语音和通话', true); }
+        toast('存好了');
+      }).catch(er => { if (settingsHere('语音和通话', id)) toast('没存上：' + er.message); })
+      .finally(() => { save.disabled = false; });
     return true;
   }
   if (e.target.closest('#vcTest')) { sayUnlock(); toast('在念…'); ttsBlob(id, '你好，我是' + AI + '。这是试听的一句。').then(playBlob).catch(er => toast('没念成：' + er.message)); return true; }
@@ -5211,7 +5276,7 @@ function subOpen(title, keep) {
   subCur = title;
   let body = '<div class="sb-note">「' + title + '」还没做，这里先占个位置。</div>';
   if (title !== '记忆库' || !keep) { memUnlocked = false; memAsk = memPend = null; }   // 离开记忆库（或重新进来）就锁上
-  if (!keep) { fmOpen = null; fmProv = false; fmVo = null; barkOpen = false; vcDraft = null; lwDraft = null; }   // 功能模型的表单「语音和通话」也用，所以只在新进一页时收起
+  if (!keep) { fmOpen = null; fmProv = false; fmVo = null; barkOpen = false; vcDraft = null; }   // 功能模型的表单「语音和通话」也用，所以只在新进一页时收起
   if (title === '此刻') { if (!keep) { nwFold = false; nwList = false; pondTop = false; pondZoom = false; } body = nowBody(); }
   if (title !== '仓库') REPO.leave();
   if (title === '仓库') { if (!keep) REPO.reset(); body = REPO.body(); }

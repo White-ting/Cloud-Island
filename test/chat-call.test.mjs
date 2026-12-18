@@ -136,6 +136,23 @@ test('单问一句（ask）：只带人格和这一句，不带聊天记录、�
   } finally { await g.close(); }
 });
 
+test('开屏字幕：只在明确确认后恢复时间问候，可以重复恢复，不动其他 AI', async () => {
+  const g = await setup();
+  try {
+    const url = '/api/lockwords?ai=o', other = '/api/lockwords?ai=b';
+    for (const u of [url, other]) assert.equal((await g.call('PUT', u, { words: WORDS })).status, 200);
+    for (const body of [{}, { words: null }, { reset: 'true' }, { reset: true, words: null }]) {
+      assert.equal((await g.call('PUT', url, body)).status, 400);
+    }
+    assert.deepEqual((await g.call('GET', url)).json.words, WORDS);
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual((await g.call('PUT', url, { reset: true })).json, { ok: true, words: null });
+    }
+    assert.deepEqual((await g.call('GET', url)).json, { words: null });
+    assert.deepEqual((await g.call('GET', other)).json.words, WORDS);
+  } finally { await g.close(); }
+});
+
 test('开屏字幕：存、读、格式不对报 400；中文小字条数不够就不收 zh；文件 600', async () => {
   const g = await setup();
   try {
