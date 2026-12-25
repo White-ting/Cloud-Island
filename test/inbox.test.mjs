@@ -145,7 +145,9 @@ test('处理者十分钟（这里改成 50 毫秒）没回：留着 doing 不卡
   const { ib, clock } = fresh({ handlers: H, hangMs: 50 });
   ib.put('a', { kind: 'knock' });
   ib.put('b', { kind: 'knock' });
-  await ib.pumpAll();
+  // 生产环境里超时定时器 unref 避免拖住关机；测试进程无活跃端口，在 Node 22 下需短暂保活以免提前收尾。
+  const keep = setTimeout(() => {}, 500);
+  try { await ib.pumpAll(); } finally { clearTimeout(keep); }
   assert.equal(ib.load('a')[0].st, 'doing');
   assert.equal(ib.load('b')[0].st, 'done');
   clock.t += 50;

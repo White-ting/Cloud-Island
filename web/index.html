@@ -1502,8 +1502,17 @@ function linkText(node, text) {
   if (k < text.length) node.appendChild(document.createTextNode(text.slice(k)));
   return node;
 }
-const mdInline = (s) => esc(s).replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (all, alt, u) => sameOrigin(u) ? '<img class="mdimg" src="' + u + '" alt="' + alt + '">' : all).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-  .replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a class="lk" href="$2">$1</a>').replace(URL_BARE, urlA);
+function mdInline(s) {
+  const hold = [], put = (h) => '\x00' + (hold.push(h) - 1) + '\x00';
+  const unhold = (x) => x.replace(/\x00(\d+)\x00/g, (_, i) => hold[+i]);
+  return unhold(esc(s).replace(/\x00/g, '')
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (all, alt, u) => sameOrigin(u) ? put('<img class="mdimg" src="' + u + '" alt="' + alt + '">') : all)
+    .replace(/`([^`]+)`/g, (_, c) => put('<code>' + c + '</code>'))
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, '$1<i>$2</i>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (_, t, u) => put('<a class="lk" href="' + u + '">' + unhold(t) + '</a>'))
+    .replace(URL_BARE, urlA));
+}
 const MD_LI = /^\s*([-*+]|\d+[.)])\s+/;
 function mdBlocks(t) {                                       // → [{ h: 是不是标题, html }]
   const out = [], L = String(t || '').split('\n'); let i = 0, para = [];

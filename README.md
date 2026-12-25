@@ -6,7 +6,7 @@
 
 > 名字的意思：湖心的一座小岛。念想涨起来的水围着岛，云是这一切开始的那个 TA。
 
-作者：White-ting · 版本 v1.6.0（2026-12-25）· 许可见 [LICENSE](LICENSE)
+作者：White-ting · 版本 v1.6.1（2026-12-26）· 许可见 [LICENSE](LICENSE)
 
 这是**公开源码版**：源码公开，但许可不是开源许可——自用自改，不许转发、不许商用。
 
@@ -47,7 +47,7 @@
 2. 在仓库文件夹里，把 `.env.example` 复制一份改名 `.env`，照里面的说明填。至少要填：
    - `HOOK_TOKEN`：终端里跑 `openssl rand -hex 24` 生成一串贴进去（只给钩子、守门人用，不能拿它登录网页）；
    - 你要用的模型的 key（比如 `AI_DS_KEY=…`），名字自己起，跟下一步 ais.json 里的 `keyEnv` 对上。
-3. 启动：`node backend.mjs`（或 `npm start`）。看到「后端 1.6.0 已启动」就好了。
+3. 启动：`node backend.mjs`（或 `npm start`）。看到「后端 1.6.1 已启动」就好了。
 4. 写你的 TA 名单：在仓库文件夹里建一个 `data` 文件夹（`.env` 的 `DATA_DIR`，默认就是它），里面新建 `ais.json`，比如接 DeepSeek 官方：
    ```json
    [{ "id": "ds", "name": "小深", "model": "deepseek-chat", "style": "openai", "url": "https://api.deepseek.com", "keyEnv": "AI_DS_KEY" }]

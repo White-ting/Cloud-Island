@@ -107,3 +107,16 @@ test('语音：保存完成时已退出、换页、换人或重新编辑，都�
     assert.deepEqual(p.draws, []);
   }
 });
+
+test('Markdown 排版：图片说明、链接文字或行内代码带网址时不拆坏标签，普通裸网址仍转链接', () => {
+  const mStart = html.indexOf('const sameOrigin ='), mEnd = html.indexOf('const MD_LI =', mStart);
+  assert.ok(mStart >= 0 && mEnd > mStart);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const ctx = vm.createContext({ esc, URL, location: { href: 'https://example.test/app/', origin: 'https://example.test' } });
+  new vm.Script(html.slice(mStart, mEnd)).runInContext(ctx);
+  assert.equal(ctx.mdInline('![看 http://a.com](/x.png)'), '<img class="mdimg" src="/x.png" alt="看 http://a.com">');
+  assert.equal(ctx.mdInline('[看 http://a.com](https://b.com)'), '<a class="lk" href="https://b.com">看 http://a.com</a>');
+  assert.equal(ctx.mdInline('[`http://a.com`](https://b.com)'), '<a class="lk" href="https://b.com"><code>http://a.com</code></a>');
+  assert.equal(ctx.mdInline('`curl https://a.com`'), '<code>curl https://a.com</code>');
+  assert.equal(ctx.mdInline('打开 https://a.com/x。'), '打开 <a class="lk" href="https://a.com/x">https://a.com/x</a>。');
+});
