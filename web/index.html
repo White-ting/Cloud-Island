@@ -521,6 +521,19 @@ body.cap #cap{transform:none;opacity:1;pointer-events:auto}
 #cap{max-height:calc(100dvh - env(safe-area-inset-top) - 90px);overflow-y:auto}
 .cp-n{margin-top:14px;font-size:12px;line-height:1.5;color:var(--c-mute)}
 .cp-h{margin:16px 0 4px;font-size:13px;color:var(--c-mute)}
+.cp-warn{margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(224,160,48,.14);color:var(--c-ink);font-size:12px;line-height:1.45}
+.cp-act{display:flex;gap:8px;margin-top:10px}.cp-act button{flex:1;padding:8px 10px;border-radius:12px;border:none;background:var(--c-glass);color:var(--c-ink);font-size:13px;cursor:pointer}.cp-act button.pri{background:var(--c-me);color:var(--c-meink)}
+#ctxWarn{position:relative;z-index:3;margin:0 12px 6px;padding:8px 12px;border-radius:14px;background:var(--c-pop,rgba(255,255,255,.94));color:var(--c-ink);box-shadow:0 4px 14px -8px rgba(20,40,80,.28);display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.35}
+#ctxWarn[hidden]{display:none}
+#ctxWarn .cw-t{flex:1;cursor:pointer}#ctxWarn .cw-b{padding:4px 9px;border-radius:10px;border:none;background:var(--c-me);color:var(--c-meink);font-size:12px;cursor:pointer;white-space:nowrap}
+#ctxWarn .cw-x{padding:2px 6px;border:none;background:none;color:var(--c-mute);font-size:15px;cursor:pointer}
+.mcp-card{padding:12px 14px;border-radius:16px;background:var(--c-glass);margin-bottom:10px}
+.mcp-top{display:flex;align-items:center;gap:8px;justify-content:space-between}.mcp-top b{font-size:14.5px;font-weight:600;color:var(--c-ink)}
+.mcp-tag{font-size:11px;padding:2px 7px;border-radius:8px;background:rgba(128,128,128,.14);color:var(--c-mute)}.mcp-tag.ok{background:rgba(62,166,107,.16);color:#2c8a56}.mcp-tag.err{background:rgba(224,86,74,.16);color:#c7443a}
+.mcp-meta{margin-top:5px;font-size:12px;color:var(--c-mute);line-height:1.45}
+.mcp-tools{margin-top:8px;padding-top:8px;border-top:1px solid rgba(128,128,128,.14);font-size:12px;color:var(--c-ink);line-height:1.5}
+.mcp-tools div{margin-bottom:3px}.mcp-tools code{font-size:11.5px;opacity:.85}
+.mcp-ops{margin-top:8px;display:flex;gap:8px}.mcp-ops button{padding:6px 11px;border-radius:10px;border:none;background:var(--c-pop,rgba(255,255,255,.8));color:var(--c-ink);font-size:12.5px;cursor:pointer}
 .cp-o{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;font-size:14px;color:var(--c-ink);text-align:left}
 .cp-o span{flex:1}
 .cp-o small{font-size:13px;color:var(--c-mute)}
@@ -1032,6 +1045,7 @@ body.sk-c .s1 i,body.sk-c .s1 b{background:#e9e6e0}body.sk-c .s1 u{border-color:
 <div id="chat">
   <div id="csky"></div><svg id="cbank" preserveAspectRatio="none"></svg><div id="wm" aria-hidden="true" hidden></div>
   <div class="bar"><span id="menu">≡</span><button id="aiBtn"><b id="ainame"></b><i>▾</i></button><button id="capBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="rgba(128,128,128,.28)"/><circle id="capArc" cx="12" cy="12" r="9" stroke="currentColor" stroke-linecap="round"/></svg></button><button id="again" hidden>重来</button></div>
+  <div id="ctxWarn" hidden><span class="cw-t"></span><button class="cw-b" type="button">手动压缩</button><button class="cw-x" type="button" aria-label="关闭">×</button></div>
   <div id="log"></div>
   <div id="foot">
     <div id="qchip"><span></span><button id="qx">×</button></div>
@@ -1327,7 +1341,7 @@ const busyLeave = () => { if (busy && !busyLock()) busySet(false); };
 function grpPick(j) {
   if (busyLock() || j === grpCur) return; busyLeave();
   grpCur = j; data = GROUPS[j].data; document.body.classList.add('ingrp');
-  headSet(); setQuote(null); renderAll(); aiPop();
+  headSet(); setQuote(null); renderAll(); capBuild(); aiPop();
   log.classList.remove('rise'); void log.offsetWidth; log.classList.add('rise');
 }
 function aiPick(i) {
@@ -1335,7 +1349,7 @@ function aiPick(i) {
   if (CALLN.on && i !== CALLN.i) return toast('在打电话，先挂断再换'); busyLeave();
   grpCur = -1; document.body.classList.remove('ingrp');
   aiCur = i; MODEL = AIS[i].model; AI = AIS[i].name || aiName(MODEL); data = AIS[i].data;
-  if (LIVE && AIS[i].id) { set('fe-aicur', AIS[i].id); if (!(AIS[i].live && AIS[i].live.done)) liveLoad(i).then(() => { if (aiCur === i && grpCur < 0) renderAll(); }); lwPull(AIS[i].id); dshPending(i); }
+  if (LIVE && AIS[i].id) { set('fe-aicur', AIS[i].id); if (!(AIS[i].live && AIS[i].live.done)) liveLoad(i).then(() => { if (aiCur === i && grpCur < 0) renderAll(); }); lwPull(AIS[i].id); dshPending(i); capLoad(i); }
   headSet(); wmDraw(); log.style.setProperty('--av', AV[i % 3]); setQuote(null); renderAll(); cardLoad(); navBuild(); CAP.model = MODEL; capBuild(); aiPop();
   log.classList.remove('rise'); void log.offsetWidth; log.classList.add('rise');
 }
@@ -2378,10 +2392,24 @@ function fromApi(x) {
   if (Array.isArray(x.files) && x.files.length) m.atts = (m.atts || []).concat(x.files.map(f => ({ kind: 'file', name: f.name, size: sizeT(f.size || 0), url: own(f.url), path: f.url })));
   return m;
 }
-// dsh 的步骤：结果在 out，问过确认的多一个 approval（标在标题后面）
+// dsh / MCP 的步骤：结果在 output / result / out，问过确认的多一个 approval（标在标题后面）
 const AP_OUT = { allowed: '允许了', rejected: '拒绝了', timeout: '没答，当拒绝', cancelled: '这一轮停了' };
-const stepOf = (s) => { const o = s.output != null ? s.output : s.out;
-  return { kind: s.kind || 'tool', name: s.name || '工具', title: (s.title != null ? String(s.title) : s.name || '工具') + (s.approval ? ' · ' + (AP_OUT[s.approval] || s.approval) : ''), input: typeof s.input === 'string' ? s.input : JSON.stringify(s.input == null ? '' : s.input), output: typeof o === 'string' ? o : o == null ? '' : JSON.stringify(o), ok: s.ok, ms: s.ms }; };
+const stepOf = (s) => {
+  const o = s.output != null ? s.output : (s.result != null ? s.result : s.out);
+  const baseName = s.rawName || s.name || '工具';
+  const baseTitle = s.title != null ? String(s.title) : (s.server ? s.server + ' · ' + baseName : baseName);
+  const ok = s.ok !== undefined ? s.ok : (s.isError ? false : (s.status === 'done' ? true : undefined));
+  return {
+    kind: s.kind || 'tool',
+    name: baseName,
+    title: baseTitle + (s.approval ? ' · ' + (AP_OUT[s.approval] || s.approval) : '') + (s.truncated ? '（已截断）' : ''),
+    input: typeof s.input === 'string' ? s.input : JSON.stringify(s.input == null ? '' : s.input),
+    output: typeof o === 'string' ? o : o == null ? '' : JSON.stringify(o),
+    ok,
+    status: s.status || '',
+    ms: s.ms,
+  };
+};
 function quoteFix(arr) {                                      // 引用：后端存的是那句的编号，这里换成小样要的 { id, text }
   arr.forEach(m => { if (!m.qid || m.q) return; const t = arr.find(x => x.bid === m.qid); m.q = t ? { id: t.id, text: bare(t.vers[t.cur]).slice(0, 60) } : { id: 0, text: '（更早的一句）' }; });
 }
@@ -2405,7 +2433,12 @@ async function liveAis() {
   let list = []; try { list = await api('/api/ais'); } catch (e) { toast('取 AI 名单：' + e.message); }
   if (!Array.isArray(list) || !list.length) return toast('后端还没配 AI（data/ais.json），先给小样看');
   // 接 DeepSeek Harness（dsh）的 TA 也在这份名单里：kind 是 'dsh'。聊天照样走 /api/chat/…，多出来的是确认（approval）、「新会话」、不能重新生成
-  AIS.splice(0, AIS.length, ...list.map(x => ({ id: x.id, name: x.name, model: x.model, avatar: x.avatar || '', kind: x.kind || '', permission: x.permission || '', data: [] })));
+  AIS.splice(0, AIS.length, ...list.map(x => ({
+    id: x.id, name: x.name, model: x.model, avatar: x.avatar || '', kind: x.kind || '', permission: x.permission || '',
+    mcp: Array.isArray(x.mcp) ? x.mcp : [], ctxTokens: x.ctxTokens || null, ctxMax: x.ctxMax || null,
+    cacheTtl: x.cacheTtl || null, autoCompact: !!x.autoCompact, compactKeepTurns: x.compactKeepTurns || 2,
+    data: [],
+  })));
   GROUPS.length = 0; grpCur = -1; document.body.classList.remove('ingrp');
   const want = new URLSearchParams(location.search).get('ai') || get('fe-aicur');   // 点推送打开的网址带 ?ai=
   const keep = Math.max(0, AIS.findIndex(a => a.id === want));
@@ -2425,20 +2458,42 @@ let liveMe = null;
 async function liveReply(path, body, target, hook) {   // hook(ev, m)：每来一件事先给它看一眼（打电话用它一句一句念）
   const i0 = aiCur, a = AIS[i0];
   let m = target;
-  if (m) { m.vers.push(''); m.cur = m.vers.length - 1; delete m.cut; delete m.notes; delete m.think; delete m.steps; redraw(m, false); }
+  const prevSnap = m ? {
+    cut: m.cut,
+    notes: m.notes ? m.notes.slice() : undefined,
+    think: m.think,
+    steps: m.steps ? m.steps.map(x => Object.assign({}, x)) : undefined,
+    atts: Array.isArray(m.atts) ? m.atts.slice() : undefined,
+  } : null;
+  if (m) { m.vers.push(''); m.cur = m.vers.length - 1; delete m.cut; delete m.notes; delete m.think; delete m.steps; delete m.atts; redraw(m, false); }
   else { m = M('ai', ''); data.push(m); log.appendChild(msgEl(m, { empty: true })); down(); }
   stopAsk = false; busySet(true);
-  let pend = false, fail = null, done = null, stOn = false;
+  let pend = false, fail = null, done = null, stOn = false, autoCmpNoted = false;
   const stOff = () => { if (stOn) { stOn = false; if (aiCur === i0 && grpCur < 0) headSet(); } };   // dsh 启动中：顶上名字后面挂一句，来了内容就摘掉
   const apS = {};                                              // dsh 的确认编号 → 第几步
   const paint = () => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; const c = log.querySelector('.msg[data-id="' + m.id + '"] .col'); if (c && aiCur === i0 && grpCur < 0) { fill(c, m); down(); } }); };
   try {
     await sse(path, body, (ev) => {
       if (hook) try { hook(ev, m); } catch (e) {}
-      if (ev.type === 'delta') { stOff(); m.vers[m.cur] += ev.text || ''; paint(); }
+      if (ev.type === 'delta') { stOff(); m.running = null; m.vers[m.cur] += ev.text || ''; paint(); }
       else if (ev.type === 'think') { stOff(); m.think = (m.think || '') + (ev.text || ''); paint(); }
-      else if (ev.type === 'step') { stOff(); (m.steps || (m.steps = []))[ev.i || 0] = stepOf(ev); paint(); }
-      else if (ev.type === 'step_end') { const s = (m.steps || [])[ev.i || 0]; if (s) { s.ok = ev.ok; if (ev.out != null) s.output = typeof ev.out === 'string' ? ev.out : JSON.stringify(ev.out); paint(); } }
+      else if (ev.type === 'step') {
+        stOff();
+        const stIdx = ev.i || 0;
+        (m.steps || (m.steps = []))[stIdx] = stepOf(ev);
+        m.running = ev.status === 'running' ? stIdx : null;
+        if (Array.isArray(ev.imgs) && ev.imgs.length) {
+          const own = (u) => /^\/api\//.test(u) ? API + u : u;
+          m.atts = m.atts || [];
+          ev.imgs.forEach(u => { if (!m.atts.some(x => x.path === u)) m.atts.push({ kind: 'img', url: own(u), path: u, name: '' }); });
+        }
+        paint();
+      }
+      else if (ev.type === 'step_end') { const s = (m.steps || [])[ev.i || 0]; if (s) { s.ok = ev.ok; if (ev.out != null) s.output = typeof ev.out === 'string' ? ev.out : JSON.stringify(ev.out); m.running = null; paint(); } }
+      else if (ev.type === 'compact') {
+        autoCmpNoted = true;
+        toast('已自动压缩更早的 ' + (Number(ev.coveredCount) || 0) + ' 条对话（保留最近 ' + (Number(ev.keepTurns) || 2) + ' 轮原文' + (ev.retainedCut ? '；保留段超模型窗口已按整轮裁剪更早一轮' : '') + '）');
+      }
       else if (ev.type === 'status') { if (ev.state === 'starting' && aiCur === i0 && grpCur < 0) { stOn = true; $('#ainame').textContent = AI + ' · 正在启动'; } }
       else if (ev.type === 'approval') { if (ev.i != null) apS[ev.id] = ev.i; apAdd(a.id, ev); }
       else if (ev.type === 'approval_end') { apEnd(ev.id); const s = apS[ev.id] != null && (m.steps || [])[apS[ev.id]]; if (s) { s.title += ' · ' + (AP_OUT[ev.outcome] || ev.outcome); paint(); } }
@@ -2449,13 +2504,21 @@ async function liveReply(path, body, target, hook) {   // hook(ev, m)：每来�
   stOff();
   const meId = (done && done.me) || null; if (liveMe && meId) liveMe.bid = meId; liveMe = null;
   const empty = !m.vers[m.cur].trim();
-  if (done && done.id) { m.bid = done.id; if (done.notes) m.notes = done.notes; if (done.cut) m.cut = true; m.vers[m.cur] = m.vers[m.cur].replace(/\s+$/, ''); if (done.msg) toast(done.msg); }
-  else if (fail || empty) {                                   // 没回成：重新生成的退回上一版，新的这条拿掉
-    if (target) { m.vers.pop(); m.cur = m.vers.length - 1; } else data.splice(data.indexOf(m), 1);
+  if (done && done.id) {
+    m.bid = done.id; if (done.notes) m.notes = done.notes; if (done.cut) m.cut = true; m.vers[m.cur] = m.vers[m.cur].replace(/\s+$/, '');
+    if (done.msg) toast(done.msg);
+    else if (done.retainedCut && !autoCmpNoted) toast('保留的最近几轮超过模型窗口，本次已按整轮自动裁剪更早一轮');
+  }
+  else if (fail || empty) {                                   // 没回成：重新生成的完整还原上一版状态，新的这条拿掉
+    if (target && prevSnap) {
+      m.vers.pop(); m.cur = m.vers.length - 1;
+      ['cut', 'notes', 'think', 'steps', 'atts'].forEach(k => { if (prevSnap[k] !== undefined) m[k] = prevSnap[k]; else delete m[k]; });
+    } else if (target) { m.vers.pop(); m.cur = m.vers.length - 1; } else data.splice(data.indexOf(m), 1);
     if (fail) toast(fail === '停下了' ? '停下了' : 'TA 没回成：' + fail);
   }
+  m.running = null;
   busySet(false);
-  if (aiCur === i0 && grpCur < 0) renderAll();
+  if (aiCur === i0 && grpCur < 0) { renderAll(); capLoad(i0); }
 }
 async function liveSend(me, t, extra, hook) {                 // extra：语音 { voice }、打电话 { call }
   liveMe = me;
@@ -2962,7 +3025,7 @@ const cardSave = () => set('fe-cards-' + aiCur, JSON.stringify(cardSet));
 const baseLeft = () => CARDS.filter(c => !cardSet.hide.includes(c[1]));
 const cardsNow = () => [WIDE].concat(baseLeft(), OPT.filter(o => cardSet.on.includes(o[1])), cardSet.custom.map((c, i) => ['look', c.n, c.u || '自己加的', '', 'custom:' + i]));
 const SETS = [    // 原来的 Me 页拆成这几项
-  ['look', '外观', '背景、桌宠、主题美化'], ['bubble', '聊天显示', '气泡、头像、出字'], ['face', '人格', 'TA 是谁'], ['layers', '上下文', '走 API 时带多少聊天'], ['voice', '语音和通话', ''], ['chip', '功能模型', '生图、翻译、听语音…'], ['bell', '通知', ''], ['door', '主动找我', 'TA 想找你的时候'], ['user', '账号', ''], ['info', '关于', ''],
+  ['look', '外观', '背景、桌宠、主题美化'], ['bubble', '聊天显示', '气泡、头像、出字'], ['face', '人格', 'TA 是谁'], ['layers', '上下文', '走 API 时带多少聊天'], ['chip', '外部工具', '通用 MCP 状态与试连'], ['voice', '语音和通话', ''], ['chip', '功能模型', '生图、翻译、听语音…'], ['bell', '通知', ''], ['door', '主动找我', 'TA 想找你的时候'], ['user', '账号', ''], ['info', '关于', ''],
 ];
 // —— 记忆库（分区的思路参考 Ombre Brain）：首页四个入口（写 / 搜 / 查看 / 设置），点进去再跳 ——
 // 每个 AI 一份，存在这台设备的浏览器里。一条：{ id, t 时间, by 'ai'|'me', text, kw 关键词[], why（TA 自己记的才有） }
@@ -4716,7 +4779,9 @@ function ctxPush(c) {
   let b = { mode: 'all' };
   if (c.own && c.mode === 'last') b = { mode: 'last', n: c.n || 20 };
   else if (c.own && c.mode === 'range') { const f = bidOf(c.from), t = bidOf(c.to); if (f) b = Object.assign({ mode: 'range', from: f }, t ? { to: t } : {}); else if (c.from != null) return toast('起点那句还没存进后端'); }
-  api('/api/chat/' + encodeURIComponent(AIS[i0].id) + '/ctx', { method: 'PUT', body: b }).catch(e => toast('「带多少」没存上：' + e.message));
+  api('/api/chat/' + encodeURIComponent(AIS[i0].id) + '/ctx', { method: 'PUT', body: b })
+    .then(() => { if (aiCur === i0 && grpCur < 0) capLoad(i0); })
+    .catch(e => toast('「带多少」没存上：' + e.message));
 }
 function ctxApi() { return grpCur >= 0 || !AIS[aiCur].sub; }            // 走订阅的（Claude Code 这些）上下文归它自己管
 function ctxOwn() { return ctxApi() && ctxGet().own; }
@@ -5250,6 +5315,7 @@ function subOpen(title, keep) {
   if (title === '通知') body = notifyBody();
   if (title === '搜索') { if (!keep) sch = { q: '', who: '', kind: '', when: '', where: '', day: '', open: null }; body = schBody(); }
   if (title === '主动找我') { if (!keep) { wkPg = 'home'; kOpen = false; wkFold = null; } body = wakeBody(); }
+  if (title === '外部工具') { body = mcpBody(); if (!keep && LIVE) mcpLoad(); }
   if (title === '功能模型') body = fmBody();
   if (title === '账号') body = '<div class="rows2"><div class="row"><span>状态</span><em>' + (document.body.classList.contains('guest') ? '没登入（只能看）' : '已登入') + '</em></div><div class="row"><span>后端<small class="rn">' + (LIVE ? '接上的功能走后端' : '现在整页是假数据，只能看样子') + '</small></span><em>' + esc(apiWhy) + '</em></div></div>'
     + '<div class="nv-sec">后端地址</div><div class="fld"><input id="apiIn" placeholder="跟网页同一个地址就不用填" value="' + esc(get('fe-api') || '') + '"><button class="btn" id="apiSave" style="margin-top:0">存好</button></div>'
@@ -5293,6 +5359,7 @@ sub.addEventListener('click', (e) => {
   const dt = e.target.closest('#subDots'); if (dt) return dotsOpen(dt);
   if (sub.dataset.t === '人格') return psClick(e);
   if (sub.dataset.t === '上下文') return ctxClick(e);
+  if (sub.dataset.t === '外部工具') return mcpClick(e);
   if (sub.dataset.t === '主动找我') return wakeClick(e);
   if (sub.dataset.t === '搜索') return schClick(e);
   if (sub.dataset.t === '记忆库') return memClick(e);
@@ -5377,6 +5444,77 @@ hdrag($('#sedge'), { dir: 1, move: (dx) => slide(sub, dx + 'px'), end: (dx, v) =
 
 // —— 容量（数字是假的；接上以后从 GET /api/usage?ai= 拿：上下文、缓存、五小时额度、周额度）。点右上角的小圈打开 ——
 // 自己管带多少开着、这个对话走 API：多一节「带多少」（全部 / 最近几轮 / 从某一句起）。走订阅的只有容量和缓存（订阅的另带两种额度）
+// —— 外部工具（通用 MCP 状态与连通测试） ——
+let mcpState = { loading: false, servers: [], loadError: null, tested: {} };
+async function mcpLoad() {
+  if (!LIVE) return;
+  mcpState.loading = true;
+  if (subCur === '外部工具' && subOn) subOpen('外部工具', true);
+  try {
+    const r = await api('/api/mcp-client');
+    mcpState.servers = Array.isArray(r.servers) ? r.servers : [];
+    mcpState.loadError = r.loadError || null;
+  } catch (e) {
+    mcpState.loadError = e.message || '读取失败';
+  } finally {
+    mcpState.loading = false;
+    if (subCur === '外部工具' && subOn) subOpen('外部工具', true);
+  }
+}
+function mcpBody() {
+  if (!LIVE) return '<div class="sb-note">连上后端后，这里会显示你在本机 data/mcp.json 里配置的外部 MCP 服务状态。</div>';
+  const curAi = AIS[aiCur] || {};
+  const bound = Array.isArray(curAi.mcp) ? curAi.mcp : [];
+  let h = '<div class="nv-sec">当前 AI（' + esc(AI) + '）已挂载</div>'
+    + '<div class="sb-note">' + (bound.length ? bound.map(x => '<b>' + esc(x) + '</b>').join('、') : '暂未挂载外部 MCP（在 data/ais.json 里给它加上 "mcp": ["编号"] 即可）') + '</div>';
+  h += '<div class="nv-sec">本机已配置的 MCP 服务</div>';
+  if (mcpState.loading) h += '<div class="sb-note">正在读取状态…</div>';
+  if (mcpState.loadError) h += '<div class="sb-note" style="color:#c7443a">读取 mcp.json 出错：' + esc(mcpState.loadError) + '</div>';
+  if (!mcpState.loading && !mcpState.servers.length) {
+    h += '<div class="sb-note">还没有配置任何外部 MCP。可以在电脑的 data/mcp.json 里添加远程网址（http / sse）或本机命令（stdio）型 MCP，改完点下面刷新即可生效。</div>';
+  }
+  const typeLab = (t) => t === 'stdio' ? '本机命令' : (t === 'sse' ? '远程 SSE' : '远程 HTTP');
+  mcpState.servers.forEach(s => {
+    const tr = mcpState.tested[s.id];
+    const isBound = bound.includes(s.id);
+    const stCls = !s.enabled ? '' : (s.lastError ? 'err' : (s.connected ? 'ok' : ''));
+    const stTxt = !s.enabled ? '已禁用' : (s.lastError ? '连接异常' : (s.connected ? '已连通' : '未连接'));
+    h += '<div class="mcp-card"><div class="mcp-top"><b>' + esc(s.label || s.id) + (isBound ? ' · 当前已挂' : '') + '</b><span class="mcp-tag ' + stCls + '">' + stTxt + '</span></div>'
+      + '<div class="mcp-meta">编号：' + esc(s.id) + ' · ' + typeLab(s.type)
+      + (s.host ? ' · ' + esc(s.host) : '')
+      + (s.localOnly ? ' · 仅本机文件可改' : '')
+      + (s.toolCount != null ? ' · ' + s.toolCount + ' 个工具' : '')
+      + (tr?.ok && tr?.ms != null ? ' · 最近试连 ' + tr.ms + ' ms' : '') + '</div>';
+    if (s.missingEnv && s.missingEnv.length) h += '<div class="mcp-meta" style="color:#c7443a">缺少环境变量：' + esc(s.missingEnv.join('、')) + '</div>';
+    if (s.lastError) h += '<div class="mcp-meta" style="color:#c7443a">最近报错：' + esc(s.lastError) + '</div>';
+    if (tr && Array.isArray(tr.tools) && tr.tools.length) {
+      h += '<div class="mcp-tools">' + tr.tools.map(t => '<div><code>' + esc(t.name) + '</code>' + (t.description ? ' — ' + esc(t.description) : '') + '</div>').join('') + '</div>';
+    }
+    h += '<div class="mcp-ops"><button type="button" data-mcptest="' + esc(s.id) + '">' + (tr?.testing ? '正在测…' : '试一下 / 刷新工具') + '</button></div></div>';
+  });
+  h += '<div class="mcp-ops" style="margin-top:6px"><button type="button" data-mcpreload="1">刷新列表</button></div>'
+    + '<div class="sb-note">安全说明：本机命令和密钥变量名只能在本机 data/mcp.json 与 .env 中修改，网页只展示脱敏状态与连通结果。</div>';
+  return h;
+}
+async function mcpClick(e) {
+  if (e.target.closest('[data-mcpreload]')) return mcpLoad();
+  const b = e.target.closest('[data-mcptest]');
+  if (!b) return;
+  const id = b.dataset.mcptest;
+  mcpState.tested[id] = { testing: true };
+  subOpen('外部工具', true);
+  try {
+    const r = await api('/api/mcp-client/' + encodeURIComponent(id) + '/test', { method: 'POST', body: {} });
+    mcpState.tested[id] = { ok: true, ms: r.ms, tools: r.tools || [] };
+    toast('连上了：' + (r.toolCount || 0) + ' 个工具（' + (r.ms || 0) + ' ms）');
+    await mcpLoad();
+  } catch (err) {
+    mcpState.tested[id] = { ok: false };
+    toast('没连上：' + err.message);
+    await mcpLoad();
+  }
+}
+
 const CAP = { model: MODEL };
 const CAP_FAKE = [
   { ctx: [84e3, 200e3], cache: [.92], h5: [.31, '2 小时 10 分后重置'], week: [.78, '周一 08:00 重置'] },   // 第一个是走订阅的：缓存不按钱算，另带两种额度
@@ -5385,26 +5523,121 @@ const CAP_FAKE = [
 ];
 const CAP_GRP = { ctx: [12e3, 200e3], cache: [.64, '¥0.05'] };
 const capK = (n) => n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
-const capBar = (v) => '<u><i class="' + (v >= .9 ? 'hot' : v >= .75 ? 'warn' : '') + '" style="width:' + v * 100 + '%"></i></u>';
+const capBar = (v) => '<u><i class="' + (v >= .9 ? 'hot' : v >= .75 ? 'warn' : '') + '" style="width:' + Math.min(100, Math.max(0, v * 100)) + '%"></i></u>';
+let ctxWarnDismissed = {};
 async function capLoad(i) {
   const a = AIS[i]; if (!LIVE || !a || !a.id) return;
-  try { const u = await api('/api/usage?days=7'); a.capApi = (u.ais || {})[a.id] || {}; } catch (e) { return; }
+  try {
+    const [u, ci] = await Promise.all([
+      api('/api/usage?days=7').catch(() => null),
+      a.kind === 'dsh' ? Promise.resolve(null) : api('/api/chat/' + encodeURIComponent(a.id) + '/ctx-info').catch(() => null),
+    ]);
+    if (u) a.capApi = (u.ais || {})[a.id] || {};
+    if (ci) a.capCtx = ci;
+  } catch (e) { return; }
   if (aiCur === i && grpCur < 0) capBuild();
 }
+function ctxWarnRender(ci) {
+  const bar = $('#ctxWarn'); if (!bar) return;
+  const a = AIS[aiCur];
+  if (!LIVE || grpCur >= 0 || !a || !ci || ci.mode !== 'all' || ci.ratio == null) { bar.hidden = true; return; }
+  const warnAt = ci.warnAt || 0.75;
+  const pct = Math.round(ci.ratio * 100);
+  if (ci.ratio < warnAt) { delete ctxWarnDismissed[a.id]; bar.hidden = true; return; }
+  if (ctxWarnDismissed[a.id] && ctxWarnDismissed[a.id] >= pct - 4) { bar.hidden = true; return; }
+  const autoPct = Math.round((ci.autoCompactAt || 0.85) * 100);
+  const keep = ci.compactKeepTurns || 2;
+  bar.querySelector('.cw-t').textContent = ci.autoCompact
+    ? '上下文已用 ' + pct + '%，接近自动压缩（' + autoPct + '%），可先手动压缩并叮嘱保留要点'
+    : '上下文已用 ' + pct + '%，快到上限，建议手动压缩（保留最近 ' + keep + ' 轮原文）';
+  bar.hidden = false;
+}
+async function runManualCompact() {
+  const a = AIS[aiCur]; if (!LIVE || !a || !a.id || a.kind === 'dsh') return;
+  if (busy) return toast('等这句回完再压缩');
+  const c = ctxGet();
+  if ((c.own && c.mode !== 'all') || (a.capCtx && a.capCtx.mode && a.capCtx.mode !== 'all')) {
+    return toast('当前上下文模式不是「全部」，切回「全部」后再用压缩');
+  }
+  const keep = Number((a.capCtx && a.capCtx.compactKeepTurns) || a.compactKeepTurns) || 2;
+  const got = await dlg({
+    title: '压缩更早的对话',
+    text: '会把更早的对话浓缩成前情摘要，末尾完整保留最近 ' + keep + ' 轮原文（原始聊天记录不会删）。',
+    fields: [{ type: 'textarea', placeholder: '可选：想重点保留哪些决定或细节？（留空则自动总结）', value: '' }],
+    ok: '开始压缩',
+    no: '先不压',
+  });
+  if (!got) return;
+  if (busy) return toast('等这句回完再压缩');
+  const note = String(got[0] || '').trim();
+  stopAsk = false; busySet(true);
+  toast('正在压缩更早的对话…');
+  try {
+    const r = await api('/api/chat/' + encodeURIComponent(a.id) + '/compact', { method: 'POST', body: { note } });
+    if (r.skipped) { toast(r.reason || '对话还太短，不用压'); return; }
+    delete ctxWarnDismissed[a.id];
+    const extraMsg = r.partial ? '（历史极长，本次已连续浓缩前段，可再压一次继续推进）' : (r.tight ? '（保留段本身已超模型窗口，下次发送会按整轮裁剪更早一轮）' : '');
+    toast('压好了：浓缩了 ' + (Number(r.coveredCount) || 0) + ' 条旧对话' + extraMsg);
+    await capLoad(aiCur);
+  } catch (e) {
+    toast('没压成：' + e.message);
+  } finally {
+    busySet(false);
+  }
+}
 function capBuild() {
-  // 走 API 的（接上后端时）：用量是后端记的真数（/api/usage）。上下文窗口多大后端不知道，所以只写「上一句带了多少」，不画百分比
-  const U = LIVE && grpCur < 0 && AIS[aiCur].id ? (AIS[aiCur].capApi || {}) : null;
-  const d = U ? { ctx: [0, 1], cache: [0] } : grpCur >= 0 ? CAP_GRP : (CAP_FAKE[aiCur] || CAP_FAKE[1]), v = d.ctx[0] / d.ctx[1], api = ctxApi(), c = ctxGet();
-  $('#capArc').setAttribute('stroke-dasharray', (v * 56.55).toFixed(1) + ' 56.55');
+  // 走 API 的（接上后端时）：优先用 /api/chat/:ai/ctx-info 的真实 token 与上限画圈；未设上限时退回只展示「上一句带了多少」
+  const curA = AIS[aiCur] || {};
+  const U = LIVE && grpCur < 0 && curA.id ? (curA.capApi || {}) : null;
+  const CI = LIVE && grpCur < 0 && curA.id ? (curA.capCtx || null) : null;
+  const ratio = CI && CI.ratio != null ? CI.ratio : null;
+  const d = U ? { ctx: [ratio != null ? ratio : 0, 1], cache: [0] } : grpCur >= 0 ? CAP_GRP : (CAP_FAKE[aiCur] || CAP_FAKE[1]);
+  const v = ratio != null ? ratio : (d.ctx[0] / d.ctx[1]), apiMode = ctxApi(), c = ctxGet();
+  const arc = $('#capArc');
+  arc.setAttribute('stroke-dasharray', (Math.min(1, v) * 56.55).toFixed(1) + ' 56.55');
+  arc.style.color = ratio != null ? (ratio >= .9 ? '#e0564a' : ratio >= (CI.warnAt || .75) ? '#e0a030' : '') : '';
+  ctxWarnRender(CI);
   let h = '<h4>容量 · ' + esc(grpCur >= 0 ? GROUPS[grpCur].name : CAP.model) + '</h4>';
-  if (U) { const l = U.last, pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
-    h += l ? '<div class="cp-r"><div><span>上一句带了</span><b>' + capK(l.in) + '</b></div><small>这么多 token 一起发给了 TA</small></div>'
-      + '<div class="cp-r"><div><span>缓存</span><b>' + pc(l.hit, l.in) + '</b></div>' + '<u><i style="width:' + (l.in ? l.hit / l.in * 100 : 0) + '%"></i></u>' + '<small>上一句命中' + (U.n ? '；近 7 天 ' + U.n + ' 次，合起来 ' + Math.round((U.rate || 0) * 100) + '%' : '') + '</small></div>'
-      : '<div class="cp-n">近 7 天还没跟 TA 聊过，没有数。</div>'; }
-  else h += '<div class="cp-r"><div><span>上下文</span><b>' + Math.round(v * 100) + '%</b></div>' + capBar(v) + '<small>用了 ' + capK(d.ctx[0]) + ' / ' + capK(d.ctx[1]) + '</small></div>'
-    + ('<div class="cp-r"><div><span>缓存</span><b>' + (d.cache[0] ? Math.round(d.cache[0] * 100) + '%' : '—') + '</b></div><small>' + (d.cache[0] ? '上一句命中' + (d.cache[1] ? '，省了约 ' + d.cache[1] : '') : '上一句没吃到缓存') + '</small></div>');
+  if (U) {
+    const l = U.last, pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+    if (CI && CI.ctxTokens) {
+      const curTok = Number(CI.estTokens) || 0;
+      const pct = Math.round((CI.ratio || 0) * 100);
+      const realNote = CI.lastIn != null && CI.isEstimated ? '（上轮实发 ' + capK(CI.lastIn) + '）' : '';
+      h += '<div class="cp-r"><div><span>上下文</span><b>' + pct + '%</b></div>' + capBar(CI.ratio || 0)
+        + '<small>' + (CI.isEstimated ? '预计 ' : '真实 ') + capK(curTok) + ' / ' + capK(CI.ctxTokens) + ' token' + realNote + '</small></div>';
+      if (CI.mode === 'all' && CI.ratio >= (CI.warnAt || 0.75)) {
+        h += '<div class="cp-warn">' + (CI.autoCompact
+          ? '已接近自动压缩线（' + Math.round((CI.autoCompactAt || 0.85) * 100) + '%），可先手动点下面压缩并写下要保留的事。'
+          : '上下文快满了，建议点下面压缩更早的对话（保留最近 ' + (Number(CI.compactKeepTurns) || 2) + ' 轮原文）。') + '</div>';
+      }
+    } else if (l) {
+      h += '<div class="cp-r"><div><span>上一句带了</span><b>' + capK(l.in) + '</b></div><small>这么多 token 一起发给了 TA（在 ais.json 配 ctxTokens 可显示占比与提醒）</small></div>';
+    }
+    if (l) {
+      h += '<div class="cp-r"><div><span>缓存</span><b>' + pc(l.hit, l.in) + '</b></div>' + '<u><i style="width:' + (l.in ? l.hit / l.in * 100 : 0) + '%"></i></u>'
+        + '<small>上一句命中' + (CI && CI.cacheTtl ? ' · 留存 ' + esc(CI.cacheTtl) : '') + (U.n ? '；近 7 天 ' + U.n + ' 次，合起来 ' + Math.round((U.rate || 0) * 100) + '%' : '') + '</small></div>';
+    } else if (!CI || !CI.ctxTokens) {
+      h += '<div class="cp-n">近 7 天还没跟 TA 聊过，没有数。</div>';
+    }
+    if (CI && curA.kind !== 'dsh') {
+      if (CI.compaction) {
+        h += '<div class="cp-n">已压缩更早 ' + (Number(CI.compaction.coveredCount) || 0) + ' 条对话（摘要 ' + (Number(CI.compaction.summaryChars) || 0) + ' 字，保留近 ' + (Number(CI.compaction.keepTurns) || 2) + ' 轮原文' + (CI.compaction.tight ? '；保留段本身较长' : '') + '）。</div>';
+      }
+      if ((c.own && c.mode !== 'all') || (CI.mode && CI.mode !== 'all')) {
+        h += '<div class="cp-n">当前上下文不是「全部」模式，切回「全部」后可使用压缩。</div>'
+          + (CI.compaction ? '<div class="cp-act"><button type="button" data-cpclrcmp="1">清除旧压缩</button></div>' : '');
+      } else {
+        h += '<div class="cp-act"><button class="pri" type="button" data-cpcompact="1">压缩对话</button>'
+          + (CI.compaction ? '<button type="button" data-cpclrcmp="1">清除压缩</button>' : '') + '</div>';
+      }
+    }
+  } else {
+    h += '<div class="cp-r"><div><span>上下文</span><b>' + Math.round(v * 100) + '%</b></div>' + capBar(v) + '<small>用了 ' + capK(d.ctx[0]) + ' / ' + capK(d.ctx[1]) + '</small></div>'
+      + ('<div class="cp-r"><div><span>缓存</span><b>' + (d.cache[0] ? Math.round(d.cache[0] * 100) + '%' : '—') + '</b></div><small>' + (d.cache[0] ? '上一句命中' + (d.cache[1] ? '，省了约 ' + d.cache[1] : '') : '上一句没吃到缓存') + '</small></div>');
+  }
   h += [['5 小时额度', d.h5], ['7 天额度', d.week]].filter(x => x[1]).map(([n, [p, note]]) => '<div class="cp-r"><div><span>' + n + '</span><b>' + Math.round(p * 100) + '%</b></div>' + capBar(p) + '<small>' + note + '</small></div>').join('');
-  if (!api) h += '<div class="cp-n">走订阅的上下文归它自己管</div>';
+  if (!apiMode) h += '<div class="cp-n">走订阅的上下文归它自己管</div>';
   else if (c.own) {
     const ms = ctxMsgs(), fm = ms.find(m => String(m.id) === String(c.from)), tm = ms.find(m => String(m.id) === String(c.to)), on = (k) => '<em>' + (c.mode === k ? '✓' : '') + '</em>';
     h += '<div class="cp-h">带多少</div>'
@@ -5416,7 +5649,24 @@ function capBuild() {
   }
   $('#cap').innerHTML = h;
 }
-$('#cap').addEventListener('click', (e) => {
+$('#ctxWarn').addEventListener('click', (e) => {
+  if (e.target.closest('.cw-x')) {
+    const a = AIS[aiCur];
+    if (a && a.capCtx && a.capCtx.ratio != null) ctxWarnDismissed[a.id] = Math.round(a.capCtx.ratio * 100);
+    $('#ctxWarn').hidden = true;
+    return;
+  }
+  if (e.target.closest('.cw-b, .cw-t')) runManualCompact();
+});
+$('#cap').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-cpcompact]')) { document.body.classList.remove('cap'); return runManualCompact(); }
+  if (e.target.closest('[data-cpclrcmp]')) {
+    const a = AIS[aiCur]; if (!LIVE || !a || !a.id) return;
+    const yes = await dlg({ title: '清除压缩摘要？', text: '清除后下次聊天会重新带全部历史（原始记录都在）。', ok: '清除', no: '留着' });
+    if (!yes) return;
+    try { await api('/api/chat/' + encodeURIComponent(a.id) + '/compact', { method: 'DELETE' }); toast('已清除压缩摘要'); capLoad(aiCur); } catch (err) { toast('没清成：' + err.message); }
+    return;
+  }
   const c = ctxGet();
   const n = e.target.closest('[data-cpn]'); if (n) { let i = CTX_N.indexOf(c.n); if (i < 0) i = 2; c.n = CTX_N[Math.max(0, Math.min(CTX_N.length - 1, i + +n.dataset.cpn))]; c.mode = 'last'; ctxPut(c); return cxRedraw(); }
   const k = e.target.closest('[data-cpc]'); if (k) return ctxClear(k.dataset.cpc);

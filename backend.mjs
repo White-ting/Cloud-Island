@@ -18,6 +18,7 @@ import { openEars } from './lib/ears.mjs';
 import { openInbox } from './lib/inbox.mjs';
 import { openKnock, makeHandlers } from './lib/knock.mjs';
 import { makeMcp } from './lib/mcp.mjs';
+import { openMcpClient } from './lib/mcp-client.mjs';
 import { openDigest } from './lib/digest.mjs';
 import { openDiary } from './lib/diary.mjs';
 import { openPat } from './lib/pat.mjs';
@@ -30,7 +31,7 @@ import { openPush } from './lib/push.mjs';
 import { makeHelper, makeSlotGuard } from './lib/helper.mjs';
 import { makeNet } from './lib/net.mjs';
 
-export const VERSION = '1.5.1';
+export const VERSION = '1.6.0';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export function loadConfig(baseDir = here, env = process.env) {
@@ -123,7 +124,8 @@ async function main() {
   const nameOf = (ai) => { try { return chat.ais().find((a) => a.id === ai)?.name || ai; } catch { return ai; } };
   const push = openPush({ dir: cfg.dataDir, svc, env: cfg.push, nameOf, log, net });
   const pushOf = (kind) => (ai, m, o = {}) => (kind === 'wake' && o.push === false ? null : push.notify(ai, { kind, text: m.text }));
-  chat = openChat({ dir: cfg.dataDir, store, hooks, persona, pat, files, ears: openEars({ dir: cfg.dataDir }), upstream: cfg.upstream, keyOf: cfg.keyOf, log, tz: cfg.tz, onWake: pushOf('wake'), onReply: pushOf('reply') });
+  const mcpClient = openMcpClient({ dir: cfg.dataDir, keyOf: cfg.keyOf, net, log, version: VERSION });
+  chat = openChat({ dir: cfg.dataDir, store, hooks, persona, pat, files, ears: openEars({ dir: cfg.dataDir }), mcpClient, upstream: cfg.upstream, keyOf: cfg.keyOf, log, tz: cfg.tz, onWake: pushOf('wake'), onReply: pushOf('reply') });
   // 重启前还没问的散场记：按剩下的时间重新挂上（定时器只在内存里，重启就丢了）
   try { const n = chat.boot(); if (n) log('散场记', `重启后重新挂上 ${n} 个`); } catch (e) { log('散场记重新挂定时器出错', e.message); }
   // 收件箱：会叫醒 TA 的事（敲门、空下来、夜里、回头看）先进这张表，一个 AI 一次做一件；TA 正在回她的话时不取
@@ -136,7 +138,7 @@ async function main() {
   const lockwords = openLockwords({ dir: cfg.dataDir, folder: (ai) => store.folder(ai), ask: (ai, p) => chat.ask(ai, p, { what: 'lockwords' }), log }); // 开屏字幕
   const voice = openVoice({ dir: cfg.dataDir, svc, folder: (ai) => store.folder(ai), files, log, net }); // 出声、认字
   let srv;
-  try { srv = createServer({ cfg, store, hooks, persona, night, dreams, chat, inbox, knock, mcp, digest, diary, pat, helper, memModel, svc, files, translate, lockwords, voice, push, log }); } catch (e) {
+  try { srv = createServer({ cfg, store, hooks, persona, night, dreams, chat, inbox, knock, mcp, mcpClient, digest, diary, pat, helper, memModel, svc, files, translate, lockwords, voice, push, log }); } catch (e) {
     console.error('没启动：' + e.message); process.exit(1);
   }
   const addr = await srv.listen();
@@ -157,7 +159,7 @@ async function main() {
   const stop = () => {
     clearInterval(timer);
     try { store.flush(); vec?.close(); } catch (e) { console.error('关机前写盘出错', e.message); }
-    Promise.all([srv.close(), chat.dsh.closeAll().catch(() => {})]).then(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref();
+    Promise.all([srv.close(), chat.dsh.closeAll().catch(() => {}), mcpClient.closeAll().catch(() => {})]).then(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref();
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

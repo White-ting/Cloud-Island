@@ -1,5 +1,15 @@
 # 更新记录
 
+## v1.6.0（2026-12-25）
+
+面向走 API 的聊天，补齐通用 MCP 工具接入、缓存加固与上下文真压缩：
+
+- **通用 MCP 客户端**（`lib/mcp-client.mjs`）：零依赖支持远程新版（Streamable HTTP）、远程旧版（HTTP + SSE）与本机命令（stdio）三种外部 MCP；配置只认本机 `data/mcp.json`（兼容 `mcpServers` 写法），网页禁止修改（403）；密钥只通过 `.env` 变量引用，不借用后端口令，本机子进程环境隔离，远程地址（含旧版 SSE 下发的 endpoint）过外网白名单，日志与返回正文自动脱敏。
+- **四家 API 工具调用循环与思考签名回传**（`lib/chat-tools.mjs`、`lib/chat.mjs`）：OpenAI Chat、OpenAI Responses、Anthropic、Gemini 全部接通多步工具循环、步数上限自动收口、用户点停止同时中断上游与慢工具；完整保留 Claude `thinking`/`signature`/`redacted_thinking`、Gemini `thoughtSignature`（并清洗不兼容的 JSON Schema）、OpenAI Responses `reasoning` 与 DeepSeek `reasoning_content`；MCP 工具直接返回的图片自动落库到 `data/files/` 并在聊天气泡里直接显示。
+- **缓存加固与历史瘦身**：Claude 补齐工具/系统/历史分段断点并支持可选 `1h` 缓存；OpenAI 自动附带固定粘性路由键 `prompt_cache_key` 并支持可选 `24h` 延长留存；遇到不认这些字段的中转自动分级降级并记住；历史切点、6 小时内开场记忆与真实 token 读数落盘到 `data/<ai>/ctx-state.json`，重启后端不打穿缓存；工具清单防抖兜底；当轮看完整工具结果、进历史一次性定型瘦身（图片只留路径），既省上下文又不打穿前缀缓存。
+- **真实 token 容量、75% 提前预警与 API 真压缩**：在 `ais.json` 配置 `ctxTokens` 后，右上角小圆环和容量卡按真实 token 比例显示；达到 `compactWarnAt`（默认 75%）自动在聊天页顶栏下方和容量卡弹出轻提醒；支持手动点「压缩对话」（可附重点保留要求）或开启 `autoCompact` 在 85% 自动浓缩更早对话，**默认完整保留末尾最近 2 轮原文及这两轮里的图片**（自动压缩失败安静回退普通裁剪，原始聊天记录一字不删）。
+- **设置页与文档**：侧边栏设置新增「外部工具」面板查看脱敏状态并「试一下 / 刷新工具」；新增 `docs/接口-mcp.md` 与独立参数总表 `docs/可自定义参数.md`（标注作者初始值与写给部署 AI 的规矩）。
+
 ## v1.5.1（2026-12-15）
 
 - 一条消息里有三张以上的图时叠成一摞，旁边一个「展开 N」，点了摊成小方块、再点收起；一两张的照旧。
